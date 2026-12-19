@@ -6,7 +6,7 @@ How to try 3KPR, then add it to a project you already have or one you are starti
 
 **What it does:** when Claude edits an agent doc (`CLAUDE.md`, a `SKILL.md`, a memory file, a project doc), it reviews every item in it. Confirmed rules stay, false or duplicate content goes, and anything uncertain is parked in `docs/DECISIONS.md` as a question for you instead of being deleted or silently kept.
 
-**Placeholders** used below; replace each with your own value:
+**Placeholders** used below. Replace the whole placeholder, angle brackets included, with your real folder path (e.g. `<3KPR>` → `D:\code\3KPR`); the brackets themselves are not valid in a path.
 
 | Placeholder | Means |
 |---|---|
@@ -58,25 +58,35 @@ Pick one scope. Keep a single copy of the skill per machine or per project, so t
 | One project | `<project>/.claude/skills/3pkr-review/` | everyone who clones that project (commit it) |
 | All your projects | `%USERPROFILE%\.claude\skills\3pkr-review\` (Windows) or `~/.claude/skills/3pkr-review/` (macOS/Linux) | only you, on this machine |
 
-Copy from a clone of this repo:
+Open a terminal **inside your project folder**, edit the first line to point at your clone of this repo, then run the block.
+
+**Windows (PowerShell)**
 
 ```powershell
-# One project (PowerShell)
-New-Item -ItemType Directory -Force "<project>\.claude\skills" | Out-Null
-Copy-Item -Recurse "<3KPR>\.claude\skills\3pkr-review" "<project>\.claude\skills\"
+$kpr = "D:\code\3KPR"   # <- change to where you cloned 3KPR
 
-# All your projects (PowerShell)
+# One project (the folder you are in)
+New-Item -ItemType Directory -Force ".claude\skills" | Out-Null
+Copy-Item -Recurse "$kpr\.claude\skills\3pkr-review" ".claude\skills\"
+
+# OR all your projects
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-Copy-Item -Recurse "<3KPR>\.claude\skills\3pkr-review" "$env:USERPROFILE\.claude\skills\"
+Copy-Item -Recurse "$kpr\.claude\skills\3pkr-review" "$env:USERPROFILE\.claude\skills\"
 ```
+
+**macOS / Linux**
 
 ```bash
-# One project (macOS/Linux)
-mkdir -p <project>/.claude/skills && cp -r <3KPR>/.claude/skills/3pkr-review <project>/.claude/skills/
+KPR=~/code/3KPR   # <- change to where you cloned 3KPR
 
-# All your projects (macOS/Linux)
-mkdir -p ~/.claude/skills && cp -r <3KPR>/.claude/skills/3pkr-review ~/.claude/skills/
+# One project (the folder you are in)
+mkdir -p .claude/skills && cp -r "$KPR/.claude/skills/3pkr-review" .claude/skills/
+
+# OR all your projects
+mkdir -p ~/.claude/skills && cp -r "$KPR/.claude/skills/3pkr-review" ~/.claude/skills/
 ```
+
+Check it worked: `.claude/skills/3pkr-review/SKILL.md` exists in your project (or in your home folder for the all-projects install). "Illegal characters in path" means a `<placeholder>` was pasted as-is.
 
 Then start a new Claude Code session in the project and check that `/3pkr-review` is listed.
 

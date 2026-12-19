@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Install commands in the guide now run from inside the project with one path variable; pasting `<placeholder>` paths literally caused "Illegal characters in path".
 - Portability for other users: `CLAUDE.md` no longer depends on a personal `~/.claude/CLAUDE.md`; its evidence rules are now in the file itself. Test and install commands cover macOS/Linux as well as Windows, and every placeholder is defined.
 
 ## [0.1.0] — 2026-12-20
