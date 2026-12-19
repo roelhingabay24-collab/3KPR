@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- `docs/GUIDE.md`: trying it out, install scopes, adoption in new and existing projects, day-to-day use, limits.
+- `docs/GUIDE.md`: trying it out, install scopes, adoption in new and existing projects, example prompts, day-to-day use, limits.
 
 ## [0.1.0] — 2026-12-20
 

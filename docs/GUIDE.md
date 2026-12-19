@@ -92,7 +92,24 @@ Existing docs are where 3KPR pays off most: duplicates, stale rules, and uncheck
 
 ---
 
-## 5. Day-to-day use
+## 5. What to say to Claude
+
+Plain sentences work. Name the file or the goal; the words "3PKR" or "3KPR" (or `/3pkr-review`) start the review.
+
+| Goal | Say |
+|---|---|
+| Install it | "Install the 3pkr-review skill from `<path to 3KPR>` into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
+| Clean up one file | "Commit everything, then run 3PKR on CLAUDE.md." |
+| Clean up a whole project | "Review all the agent docs in this project with 3PKR, one file at a time. Stop after each file so I can check the diff." |
+| Clean up Claude's memory | "Run 3PKR on your memory for this project." |
+| Add a rule | "Add a rule to CLAUDE.md: invoices are due in 30 days, approved by finance today." (the review runs on its own) |
+| Build a skill | "Create a skill that writes release notes from git commits." (the review runs on its own) |
+| See open questions | "Show me the pending decisions." |
+| Answer one | "For the invoice-delete question: invoices are never deleted, only voided. Update the docs." |
+
+---
+
+## 6. Day-to-day use
 
 | You want to | Do this |
 |---|---|
