@@ -10,7 +10,6 @@ How to try 3KPR, then add it to a project you already have or one you are starti
 
 | Placeholder | Means |
 |---|---|
-| `<repo-url>` | this repository's clone URL (the green **Code** button on its GitHub page) |
 | `<3KPR>` | the folder where you cloned this repository |
 | `<project>` | the root folder of the project you are adding 3KPR to |
 
@@ -19,7 +18,7 @@ How to try 3KPR, then add it to a project you already have or one you are starti
 ## 0. Get it
 
 ```bash
-git clone <repo-url> 3KPR
+git clone https://github.com/roelhingabay24-collab/3KPR.git
 ```
 
 Or skip the manual steps: open your project in Claude Code and ask it to do the install (section 5 has the exact sentence).
@@ -125,7 +124,7 @@ Plain sentences work. The invoice rules below are examples; use your own. Name t
 
 | Goal | Say |
 |---|---|
-| Install it (from GitHub) | "Clone `<repo-url>` into a temporary folder, install its 3pkr-review skill into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
+| Install it (from GitHub) | "Clone https://github.com/roelhingabay24-collab/3KPR into a temporary folder, install its 3pkr-review skill into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
 | Install it (from a local clone) | "Install the 3pkr-review skill from `<3KPR>` into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
 | Clean up one file | "Commit everything, then run 3PKR on CLAUDE.md." |
 | Clean up a whole project | "Review all the agent docs in this project with 3PKR, one file at a time. Stop after each file so I can check the diff." |

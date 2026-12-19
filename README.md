@@ -41,6 +41,8 @@ Three layers, from always-loaded to on-demand, so the per-turn token cost stays 
 
 ## Install
 
+Get it: `git clone https://github.com/roelhingabay24-collab/3KPR.git`
+
 Step-by-step instructions for new and existing projects: [`docs/GUIDE.md`](docs/GUIDE.md). In short:
 
 **This repo:** open the folder in Claude Code (CLI or VS Code). `CLAUDE.md` loads automatically and `/3pkr-review` appears in the skill list. If it does not, restart the session.
