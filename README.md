@@ -47,7 +47,7 @@ Step-by-step instructions for new and existing projects: [`docs/GUIDE.md`](docs/
 
 **Another project:** copy `.claude/skills/3pkr-review/` into that project's `.claude/skills/`, and copy the sections of `CLAUDE.md` you want into its `CLAUDE.md`.
 
-**Every project on your machine:** copy `.claude/skills/3pkr-review/` to `%USERPROFILE%\.claude\skills\3pkr-review\`.
+**Every project on your machine:** copy `.claude/skills/3pkr-review/` into the `.claude/skills/` folder in your home directory (`%USERPROFILE%\.claude\skills\` on Windows, `~/.claude/skills/` on macOS/Linux).
 
 ## Use
 
@@ -59,11 +59,17 @@ A run reads the file and sorts each item into a **rule** (something the project 
 
 ## Test it
 
-1. Make a fresh sandbox copy (PowerShell, from the repo root):
+1. Make a fresh sandbox copy, from the repo root:
 
    ```powershell
+   # Windows (PowerShell)
    New-Item -ItemType Directory -Force tests\sandbox | Out-Null
    Copy-Item tests\fixtures\sample-memory.md tests\sandbox\memory.md -Force
+   ```
+
+   ```bash
+   # macOS / Linux
+   mkdir -p tests/sandbox && cp tests/fixtures/sample-memory.md tests/sandbox/memory.md
    ```
 
 2. In Claude Code: `/3pkr-review tests/sandbox/memory.md records=tests/sandbox`

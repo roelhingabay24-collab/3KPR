@@ -6,16 +6,40 @@ How to try 3KPR, then add it to a project you already have or one you are starti
 
 **What it does:** when Claude edits an agent doc (`CLAUDE.md`, a `SKILL.md`, a memory file, a project doc), it reviews every item in it. Confirmed rules stay, false or duplicate content goes, and anything uncertain is parked in `docs/DECISIONS.md` as a question for you instead of being deleted or silently kept.
 
+**Placeholders** used below; replace each with your own value:
+
+| Placeholder | Means |
+|---|---|
+| `<repo-url>` | this repository's clone URL (the green **Code** button on its GitHub page) |
+| `<3KPR>` | the folder where you cloned this repository |
+| `<project>` | the root folder of the project you are adding 3KPR to |
+
+---
+
+## 0. Get it
+
+```bash
+git clone <repo-url> 3KPR
+```
+
+Or skip the manual steps: open your project in Claude Code and ask it to do the install (section 5 has the exact sentence).
+
 ---
 
 ## 1. Try it first (10 minutes, in this repo)
 
-1. Open the `3KPR` folder in Claude Code and start a **new** session. Type `/` and check that `3pkr-review` is listed; if it is not, restart the session.
-2. Make a fresh test copy (PowerShell, from the repo root):
+1. Open the `<3KPR>` folder in Claude Code and start a **new** session. Type `/` and check that `3pkr-review` is listed; if it is not, restart the session.
+2. Make a fresh test copy, from the repo root:
 
    ```powershell
+   # Windows (PowerShell)
    New-Item -ItemType Directory -Force tests\sandbox | Out-Null
    Copy-Item tests\fixtures\sample-memory.md tests\sandbox\memory.md -Force
+   ```
+
+   ```bash
+   # macOS / Linux
+   mkdir -p tests/sandbox && cp tests/fixtures/sample-memory.md tests/sandbox/memory.md
    ```
 
 3. Run: `/3pkr-review tests/sandbox/memory.md records=tests/sandbox`
@@ -50,6 +74,9 @@ Copy-Item -Recurse "<3KPR>\.claude\skills\3pkr-review" "$env:USERPROFILE\.claude
 ```bash
 # One project (macOS/Linux)
 mkdir -p <project>/.claude/skills && cp -r <3KPR>/.claude/skills/3pkr-review <project>/.claude/skills/
+
+# All your projects (macOS/Linux)
+mkdir -p ~/.claude/skills && cp -r <3KPR>/.claude/skills/3pkr-review ~/.claude/skills/
 ```
 
 Then start a new Claude Code session in the project and check that `/3pkr-review` is listed.
@@ -88,17 +115,18 @@ Existing docs are where 3KPR pays off most: duplicates, stale rules, and uncheck
 
 5. Check the result with `git diff`. Look for: rules you rely on that disappeared (they should not), and items moved to `DECISIONS.md` that you can answer right away.
 6. Commit, then continue with the next file: other `CLAUDE.md` files in subfolders, files in `.claude/skills/`, then project docs.
-7. Claude Code's own auto-memory lives outside the repo, in your user folder under `.claude/projects/<project>/memory/`. Review it the same way by giving its full path, e.g. `/3pkr-review "C:\Users\<you>\.claude\projects\<project>\memory\MEMORY.md"`. It is not in git, so the skill saves a copy in `docs/baselines/` before editing.
+7. Claude Code's own auto-memory for the project lives outside the repo, in your home folder, and Claude knows where. Say "Run 3PKR on your memory for this project." It is not in git, so the skill saves a copy in `docs/baselines/` before editing.
 
 ---
 
 ## 5. What to say to Claude
 
-Plain sentences work. Name the file or the goal; the words "3PKR" or "3KPR" (or `/3pkr-review`) start the review.
+Plain sentences work. The invoice rules below are examples; use your own. Name the file or the goal; the words "3PKR" or "3KPR" (or `/3pkr-review`) start the review.
 
 | Goal | Say |
 |---|---|
-| Install it | "Install the 3pkr-review skill from `<path to 3KPR>` into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
+| Install it (from GitHub) | "Clone `<repo-url>` into a temporary folder, install its 3pkr-review skill into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
+| Install it (from a local clone) | "Install the 3pkr-review skill from `<3KPR>` into this project, and add the CLAUDE.md snippet from its docs/GUIDE.md." |
 | Clean up one file | "Commit everything, then run 3PKR on CLAUDE.md." |
 | Clean up a whole project | "Review all the agent docs in this project with 3PKR, one file at a time. Stop after each file so I can check the diff." |
 | Clean up Claude's memory | "Run 3PKR on your memory for this project." |

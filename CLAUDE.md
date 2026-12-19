@@ -2,7 +2,13 @@
 
 This project creates and maintains AI Skills, agent docs (CLAUDE.md, SKILL.md), memory, and reusable workflows. Aim of every task: the smallest, clearest, technically justified result that satisfies the request. Preserve what works, reject what is unsupported, improve what is demonstrably better.
 
-Full source directive and baseline (framework catalogue, complete quality-gate checklist): [docs/MASTER_DIRECTIVE.md](docs/MASTER_DIRECTIVE.md). Evidence, verification, and honest-reporting rules come from the global `~/.claude/CLAUDE.md`; this file adds only the project method.
+Full source directive and baseline (framework catalogue, complete quality-gate checklist): [docs/MASTER_DIRECTIVE.md](docs/MASTER_DIRECTIVE.md).
+
+## Evidence
+
+- Check version-sensitive facts against the environment or primary documentation; label what could not be checked.
+- Report a test as passed only after running it and observing the result; name checks that were unavailable.
+- Confirm a tool is installed before relying on it or saying it works.
 
 ## 3PKR review
 

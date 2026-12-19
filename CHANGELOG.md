@@ -6,7 +6,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- `docs/GUIDE.md`: trying it out, install scopes, adoption in new and existing projects, example prompts, day-to-day use, limits.
+- `docs/GUIDE.md`: getting the repo, trying it out, install scopes, adoption in new and existing projects, example prompts, day-to-day use, limits.
+
+### Fixed
+
+- Portability for other users: `CLAUDE.md` no longer depends on a personal `~/.claude/CLAUDE.md`; its evidence rules are now in the file itself. Test and install commands cover macOS/Linux as well as Windows, and every placeholder is defined.
 
 ## [0.1.0] — 2026-12-20
 
