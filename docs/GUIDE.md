@@ -1,0 +1,113 @@
+# 3KPR user guide
+
+How to try 3KPR, then add it to a project you already have or one you are starting. Everything below runs in Claude Code (CLI or the VS Code extension).
+
+**What you install:** one folder, `.claude/skills/3pkr-review/`. The skill needs no other file from this repo. The rest of the repo is its documentation, tests, and the source directive.
+
+**What it does:** when Claude edits an agent doc (`CLAUDE.md`, a `SKILL.md`, a memory file, a project doc), it reviews every item in it. Confirmed rules stay, false or duplicate content goes, and anything uncertain is parked in `docs/DECISIONS.md` as a question for you instead of being deleted or silently kept.
+
+---
+
+## 1. Try it first (10 minutes, in this repo)
+
+1. Open the `3KPR` folder in Claude Code and start a **new** session. Type `/` and check that `3pkr-review` is listed; if it is not, restart the session.
+2. Make a fresh test copy (PowerShell, from the repo root):
+
+   ```powershell
+   New-Item -ItemType Directory -Force tests\sandbox | Out-Null
+   Copy-Item tests\fixtures\sample-memory.md tests\sandbox\memory.md -Force
+   ```
+
+3. Run: `/3pkr-review tests/sandbox/memory.md records=tests/sandbox`
+4. Read Claude's report, then open `tests/sandbox/memory.md` and `tests/sandbox/DECISIONS.md`.
+5. Grade it against [`tests/EXPECTED.md`](../tests/EXPECTED.md). A good run keeps the 30-day and late-fee rules, drops the duplicate and the "write good code" line, supersedes the 45-day rule, corrects the SQLite claim, and leaves the delete-versus-void conflict for you to decide.
+
+The run counts only if Claude never opened `EXPECTED.md`; you can see every file it read in the transcript. Repeat step 2 to reset. `tests/sandbox/` is git-ignored.
+
+---
+
+## 2. Install it
+
+Pick one scope. Keep a single copy of the skill per machine or per project, so there is one version to update.
+
+| Scope | Where the folder goes | Who gets it |
+|---|---|---|
+| One project | `<project>/.claude/skills/3pkr-review/` | everyone who clones that project (commit it) |
+| All your projects | `%USERPROFILE%\.claude\skills\3pkr-review\` (Windows) or `~/.claude/skills/3pkr-review/` (macOS/Linux) | only you, on this machine |
+
+Copy from a clone of this repo:
+
+```powershell
+# One project (PowerShell)
+New-Item -ItemType Directory -Force "<project>\.claude\skills" | Out-Null
+Copy-Item -Recurse "<3KPR>\.claude\skills\3pkr-review" "<project>\.claude\skills\"
+
+# All your projects (PowerShell)
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
+Copy-Item -Recurse "<3KPR>\.claude\skills\3pkr-review" "$env:USERPROFILE\.claude\skills\"
+```
+
+```bash
+# One project (macOS/Linux)
+mkdir -p <project>/.claude/skills && cp -r <3KPR>/.claude/skills/3pkr-review <project>/.claude/skills/
+```
+
+Then start a new Claude Code session in the project and check that `/3pkr-review` is listed.
+
+To make the review automatic for everyone on the project, paste this into the project's `CLAUDE.md` (create the file if it does not exist):
+
+```markdown
+## Agent docs
+
+Run the `3pkr-review` skill on every change to CLAUDE.md, skills, memory files, or project docs. Open questions and retired decisions go in `docs/DECISIONS.md`.
+```
+
+---
+
+## 3. A new project (starting from scratch)
+
+1. `git init`, then install the skill for the project (section 2) and paste the `CLAUDE.md` snippet.
+2. Write your first rules into `CLAUDE.md` as you decide them. Date and name the approver for rules that matter, for example "Invoices are due in 30 days (approved by finance, 2026-03-02)": that is what lets a later review tell which of two conflicting rules wins.
+3. Commit. From now on, when Claude edits `CLAUDE.md` or adds a skill, it reviews the change, and open questions collect in `docs/DECISIONS.md`.
+4. Answer the questions in `DECISIONS.md` when convenient. Tell Claude the answer ("bank transfer is our only accepted payment method"), and the next review turns it into a rule.
+
+---
+
+## 4. An existing project (docs already written)
+
+Existing docs are where 3KPR pays off most: duplicates, stale rules, and unchecked claims build up there over time.
+
+1. **Commit everything first.** The commit is the before-picture; if you dislike a result, `git checkout -- <file>` restores it.
+2. Install the skill (section 2). If the project already has a `CLAUDE.md`, **add** the snippet to it; leave the rest of the file alone.
+3. If the project already has a `docs/DECISIONS.md` for something else, pick another records folder and add it to every run, e.g. `records=docs/3kpr`.
+4. Review one file at a time, starting with the most-loaded one:
+
+   ```text
+   /3pkr-review CLAUDE.md
+   ```
+
+5. Check the result with `git diff`. Look for: rules you rely on that disappeared (they should not), and items moved to `DECISIONS.md` that you can answer right away.
+6. Commit, then continue with the next file: other `CLAUDE.md` files in subfolders, files in `.claude/skills/`, then project docs.
+7. Claude Code's own auto-memory lives outside the repo, in your user folder under `.claude/projects/<project>/memory/`. Review it the same way by giving its full path, e.g. `/3pkr-review "C:\Users\<you>\.claude\projects\<project>\memory\MEMORY.md"`. It is not in git, so the skill saves a copy in `docs/baselines/` before editing.
+
+---
+
+## 5. Day-to-day use
+
+| You want to | Do this |
+|---|---|
+| Review a file now | `/3pkr-review path/to/file.md` |
+| Review what Claude just changed | `/3pkr-review` with no path |
+| Keep decisions somewhere else | add `records=<folder>` |
+| Answer a pending question | tell Claude the answer; the next review applies it and clears the entry |
+| Undo a review | `git checkout -- <file>`, or copy back from `docs/baselines/` |
+| Update the skill | copy the folder again from the latest 3KPR; see [`CHANGELOG.md`](../CHANGELOG.md) for what changed |
+| Remove it | delete the `3pkr-review` folder and the `CLAUDE.md` snippet |
+
+Claude also runs the review on its own when it edits agent docs; typing the command is only needed when you want a review on demand.
+
+## Limits to know
+
+- It reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
+- A rule counts as in force when nothing contradicts it. The review keeps undocumented rules, and checks only the claims it can verify (files, installed tools, package registries, official docs).
+- Between two conflicting approvals, the later date wins regardless of who approved. If authority matters, settle it in `DECISIONS.md`.

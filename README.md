@@ -28,6 +28,7 @@ Three layers, from always-loaded to on-demand, so the per-turn token cost stays 
 │       └── 3pkr-review/
 │           └── SKILL.md          The review procedure (/3pkr-review)
 ├── docs/
+│   ├── GUIDE.md                  How to test, install, and use it in new or existing projects
 │   ├── MASTER_DIRECTIVE.md       Source directive, verbatim baseline
 │   ├── DECISIONS.md              Pending / superseded / rejected decisions
 │   └── baselines/                Pre-edit copies, only for targets with uncommitted changes
@@ -39,6 +40,8 @@ Three layers, from always-loaded to on-demand, so the per-turn token cost stays 
 ```
 
 ## Install
+
+Step-by-step instructions for new and existing projects: [`docs/GUIDE.md`](docs/GUIDE.md). In short:
 
 **This repo:** open the folder in Claude Code (CLI or VS Code). `CLAUDE.md` loads automatically and `/3pkr-review` appears in the skill list. If it does not, restart the session.
 
