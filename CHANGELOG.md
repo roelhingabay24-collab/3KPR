@@ -7,6 +7,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - `docs/GUIDE.md`: getting the repo, trying it out, install scopes, adoption in new and existing projects, example prompts, day-to-day use, limits.
+- Cross-platform support: `AGENTS.md` holds the shared rules (read by Codex and OpenCode; imported by `CLAUDE.md` and the new `GEMINI.md` via `@AGENTS.md`); `.agents/skills/3pkr-review/` is an identical copy of the skill for Codex and Gemini CLI.
+- Hooks: `.kpr3/kpr3_hooks.py`, one standard-library core with Claude Code, Codex, Gemini CLI and OpenCode adapters. `session-start` adds one line when `docs/DECISIONS.md` has pending entries; `post-edit` reminds the agent, once per doc per session, to run `3pkr-review` after editing an agent doc. Never blocks, no network, 10 s timeout, `KPR3_HOOKS_OFF` switch. Registered in `.claude/settings.json`, `.codex/hooks.json`, `.gemini/settings.json`, `.opencode/plugins/kpr3.js`.
+- `scripts/install.py`: install, `--check`, upgrade and `--uninstall` per platform; project files only, idempotent, keeps existing settings, atomic writes with `.kpr3.bak` backups, refuses invalid JSON, picks a working Python 3 per OS.
+- Tests: `tests/grade.py` (automatic grader), `tests/run_eval.py` (headless graded runs on Claude Code, Codex and Gemini CLI, isolated from the answer key), `tests/test_grade.py` and `tests/test_hooks.py` (26 unit tests), `.github/workflows/tests.yml` (Windows, Linux, macOS; runs once pushed).
+- `scripts/skill_audit.py`: per-session token cost of installed skills, duplicate names, overlapping descriptions.
+- Docs: `docs/PLATFORMS.md` (compatibility matrix, logical-to-native event map, measured costs), `docs/V2_REVIEW.md` (review of the V2 briefs with all measured results), `docs/REGISTRY.md` (technology registry), `docs/V2_DIRECTIVE.md` (verbatim V2 brief).
+
+### Changed
+
+- `3pkr-review`: a rule whose named means (a package, tool, or service) is disproved is now Pending, keeping the requirement and listing maintained alternatives without adopting one (user decision, 2026-12-20). Pending markers are appended to the end of each rule's line. The description is in plain words and names its boundary with `writing-for-agents`.
+- README restructured: the problem first, a one-command install, and a description of every skill, hook and script.
+- `CLAUDE.md` now imports `AGENTS.md` and keeps only Claude Code lines.
+
+**Results** (`docs/V2_REVIEW.md` §5, §7): before, 3 fixture runs scored 20/21 (answer-key item 7). After, 6 Claude fixture runs and 3 Claude runs without naming the skill scored 21/21; Codex scored 21/21 on both cases; missing-input 3/3 and failure 4/4 throughout. A first marker rewording scored 18/21 and was rejected. Gemini CLI could not run on this machine's account; OpenCode is not installed.
 
 ### Fixed
 

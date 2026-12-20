@@ -1,2 +1,11 @@
 # Scratch copies made when testing the 3pkr-review skill
 tests/sandbox/
+
+# Python bytecode
+__pycache__/
+
+# Personal Claude Code settings and local eval output
+.claude/settings.local.json
+tests/results/
+*.kpr3.bak
+*.kpr3.tmp

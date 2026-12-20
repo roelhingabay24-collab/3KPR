@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "kpr3-session-start",
+            "command": "python .kpr3/kpr3_hooks.py session-start --platform gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "kpr3-post-edit",
+            "command": "python .kpr3/kpr3_hooks.py post-edit --platform gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

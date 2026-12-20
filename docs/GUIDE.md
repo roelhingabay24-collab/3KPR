@@ -1,6 +1,6 @@
 # 3KPR user guide
 
-How to try 3KPR, then add it to a project you already have or one you are starting. Everything below runs in Claude Code (CLI or the VS Code extension).
+How to try 3KPR, then add it to a project you already have or one you are starting. Everything below uses Claude Code (CLI or the VS Code extension); Codex, Gemini CLI and OpenCode are covered in [`PLATFORMS.md`](PLATFORMS.md).
 
 **What you install:** one folder, `.claude/skills/3pkr-review/`. The skill needs no other file from this repo. The rest of the repo is its documentation, tests, and the source directive.
 
@@ -89,6 +89,8 @@ mkdir -p ~/.claude/skills && cp -r "$KPR/.claude/skills/3pkr-review" ~/.claude/s
 Check it worked: `.claude/skills/3pkr-review/SKILL.md` exists in your project (or in your home folder for the all-projects install). "Illegal characters in path" means a `<placeholder>` was pasted as-is.
 
 Then start a new Claude Code session in the project and check that `/3pkr-review` is listed.
+
+**One-command alternative (any platform, plus optional hooks):** `python "$kpr/scripts/install.py" .` (PowerShell) or `python3 "$KPR/scripts/install.py" .` (macOS/Linux) installs the skill and two hooks for Claude Code. Add `--platform codex,gemini,opencode` or `--platform all` for the other tools, `--check` to verify, `--uninstall` to remove. Details and each platform's support level: [`PLATFORMS.md`](PLATFORMS.md).
 
 To make the review automatic for everyone on the project, paste this into the project's `CLAUDE.md` (create the file if it does not exist):
 

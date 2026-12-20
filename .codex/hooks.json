@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .kpr3/kpr3_hooks.py session-start --platform codex",
+            "commandWindows": "python .kpr3/kpr3_hooks.py session-start --platform codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .kpr3/kpr3_hooks.py post-edit --platform codex",
+            "commandWindows": "python .kpr3/kpr3_hooks.py post-edit --platform codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

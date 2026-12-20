@@ -1,0 +1,33 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests (grader, hooks, adapters, installer)
+        run: python -m unittest tests.test_grade tests.test_hooks -v
+      - name: Install into a scratch project and check
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/proj"
+          python scripts/install.py "$RUNNER_TEMP/proj" --platform all
+          python scripts/install.py "$RUNNER_TEMP/proj" --check --platform all | tee check.txt
+          grep -q "CHECK PASS" check.txt
