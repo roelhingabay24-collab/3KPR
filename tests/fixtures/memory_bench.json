@@ -1,0 +1,35 @@
+{
+  "_note": "Deterministic memory benchmark for tests/bench.py local. Written before measuring; not tuned to the method. 'duplicate': true marks entries that restate an earlier one (some are paraphrases a word-overlap method can miss: that is measured, not hidden).",
+  "entries": [
+    {"skill": "deploy", "text": "Run database migrations before restarting the API service.", "evidence": "deploy 2026-11-02 failed otherwise"},
+    {"skill": "deploy", "text": "The staging cluster scales to zero overnight; the first request takes 40 seconds.", "evidence": "dashboard"},
+    {"skill": "deploy", "text": "Rollbacks use the previous image tag, never latest.", "evidence": "runbook"},
+    {"skill": "deploy", "text": "run the database migrations before you restart the API service", "evidence": "same incident", "duplicate": true},
+    {"skill": "deploy", "text": "Health checks must pass on three consecutive probes before traffic shifts.", "evidence": "config"},
+    {"skill": "deploy", "text": "Apply schema changes first, then bounce the API.", "evidence": "paraphrase", "duplicate": true},
+    {"skill": "ui-styling", "text": "Tailwind 4 defines custom colors in the @theme block, not tailwind.config.js.", "evidence": "docs"},
+    {"skill": "ui-styling", "text": "shadcn Dialog needs DialogTitle for screen readers or it logs a warning.", "evidence": "console"},
+    {"skill": "ui-styling", "text": "Dark mode switches the dark class on the html element.", "evidence": "tested"},
+    {"skill": "ui-styling", "text": "Tailwind 4 custom colors go in the @theme block, not in tailwind.config.js.", "evidence": "docs", "duplicate": true},
+    {"skill": "ui-styling", "text": "Use the cn helper to merge conditional class names.", "evidence": "codebase"},
+    {"skill": "research", "text": "Prefer primary documentation over blog posts for API facts.", "evidence": "user correction"},
+    {"skill": "research", "text": "The npm registry search API caps results at 250 per page.", "evidence": "api response"},
+    {"skill": "research", "text": "Record the access date next to every cited URL.", "evidence": "user correction"},
+    {"skill": "research", "text": "For API facts, primary docs beat blog posts.", "evidence": "repeat", "duplicate": true},
+    {"skill": "research", "text": "GitHub code search needs an authenticated request.", "evidence": "401 without token"}
+  ],
+  "queries": [
+    {"skill": "deploy", "query": "api restart order with migrations", "expect": "Run database migrations before restarting the API service."},
+    {"skill": "deploy", "query": "why is the first staging request slow", "expect": "The staging cluster scales to zero overnight; the first request takes 40 seconds."},
+    {"skill": "deploy", "query": "which image tag to roll back to", "expect": "Rollbacks use the previous image tag, never latest."},
+    {"skill": "deploy", "query": "when does traffic shift after health probes", "expect": "Health checks must pass on three consecutive probes before traffic shifts."},
+    {"skill": "ui-styling", "query": "add a custom brand color", "expect": "Tailwind 4 defines custom colors in the @theme block, not tailwind.config.js."},
+    {"skill": "ui-styling", "query": "dialog accessibility warning", "expect": "shadcn Dialog needs DialogTitle for screen readers or it logs a warning."},
+    {"skill": "ui-styling", "query": "how does dark mode toggle", "expect": "Dark mode switches the dark class on the html element."},
+    {"skill": "ui-styling", "query": "merge conditional classes", "expect": "Use the cn helper to merge conditional class names."},
+    {"skill": "research", "query": "which sources to trust for API behaviour", "expect": "Prefer primary documentation over blog posts for API facts."},
+    {"skill": "research", "query": "npm search pagination limit", "expect": "The npm registry search API caps results at 250 per page."},
+    {"skill": "research", "query": "citation format for links", "expect": "Record the access date next to every cited URL."},
+    {"skill": "research", "query": "github code search returns 401", "expect": "GitHub code search needs an authenticated request."}
+  ]
+}

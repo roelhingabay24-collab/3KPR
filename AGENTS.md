@@ -20,6 +20,8 @@ Run the `3pkr-review` skill ([.claude/skills/3pkr-review/SKILL.md](.claude/skill
 
 Store only verified or user-approved, durable, non-obvious facts in an agent's memory; what this repo records stays in the repo.
 
+What a skill learns from use (an error and its fix, a user correction, a test result) goes through [`.kpr3/kpr3_memory.py`](.kpr3/kpr3_memory.py) (`learn`, `confirm`, `improve`, `reject`, `revert`), not into the skill's own files: it stores a fact with evidence as confirmed and one without as an assumption, refuses duplicates and secrets, and keeps every version. The skill-load hook shows a skill's memory when the skill runs.
+
 ## Skills
 
 - Format: `<skills folder>/<name>/SKILL.md` with `name` and `description` frontmatter; detailed reference, scripts, and assets in sibling files behind pointers. Check current official docs before relying on version-sensitive fields.

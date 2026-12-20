@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "22"
       - name: Unit tests (grader, hooks, adapters, installer)
-        run: python -m unittest tests.test_grade tests.test_hooks -v
+        run: python -m unittest tests.test_grade tests.test_hooks tests.test_memory tests.test_global_skills -v
       - name: Install into a scratch project and check
         shell: bash
         run: |

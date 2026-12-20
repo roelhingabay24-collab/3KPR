@@ -159,6 +159,10 @@ Plain sentences work. The invoice rules below are examples; use your own. Name t
 | Undo a review | `git checkout -- <file>`, or copy back from `docs/baselines/` |
 | Update the skill | copy the folder again from the latest 3KPR; see [`CHANGELOG.md`](../CHANGELOG.md) for what changed |
 | Remove it | delete the `3pkr-review` folder and the `CLAUDE.md` snippet |
+| Use it in every project | `python scripts/install.py --scope user --platform all` (from the 3KPR folder) |
+| See what a skill has learned | `python "$HOME/.kpr3/kpr3_memory.py" show <skill>` (PowerShell and bash); add `--all` for history and refused entries |
+| Correct a learned fact | `kpr3_memory.py improve <skill> <id> "<better fact>" --evidence "..."`, or `reject <skill> <id> --reason "..."`; `revert <skill> <seq>` undoes either |
+| Tidy your global skills | `python scripts/global_skills.py plan`, then `apply`; `check` after skill updates |
 
 Claude also runs the review on its own when it edits agent docs; typing the command is only needed when you want a review on demand.
 
@@ -167,3 +171,4 @@ Claude also runs the review on its own when it edits agent docs; typing the comm
 - It reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
 - A rule counts as in force when nothing contradicts it. The review keeps undocumented rules, and checks only the claims it can verify (files, installed tools, package registries, official docs).
 - Between two conflicting approvals, the later date wins regardless of who approved. If authority matters, settle it in `DECISIONS.md`.
+- Skill memory matches facts by shared words, not meaning: a paraphrase of a stored fact is not caught as a duplicate, and a query with different words can miss it. `recall <skill>` with no query lists everything.

@@ -9,3 +9,4 @@ __pycache__/
 tests/results/
 *.kpr3.bak
 *.kpr3.tmp
+.kpr3/backups/

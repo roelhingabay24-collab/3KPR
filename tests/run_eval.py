@@ -39,22 +39,27 @@ CASES = {
     "failure": "Use the 3pkr-review skill to review does-not-exist.md. Put the records in this folder (records=.).",
 }
 
+ISOLATION = ["--setting-sources", "project,local"]
+
 ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "Skill",
            "Bash(npm view:*)", "Bash(npm config get:*)", "Bash(python:*)",
            "Bash(mkdir:*)", "Bash(cp:*)", "Bash(ls:*)"]
 
 # skill_dir: where the platform discovers project skills; cmd: headless invocation.
 PLATFORMS = {
-    "claude": {"skill_dir": ".claude/skills",
-               "cmd": lambda p: ["claude", "-p", p, "--output-format", "json",
+    # --setting-sources project,local: user skills, plugins, hooks and the user's CLAUDE.md stay out,
+    # so a globally installed 3pkr-review (personal skills win over project ones) cannot shadow the
+    # candidate and the grade does not depend on this machine's setup. --with-user-settings drops it.
+    "claude": {"skill_dir": ".claude/skills", "user_copy": ".claude/skills",
+               "cmd": lambda p: ["claude", "-p", p, "--output-format", "json", *ISOLATION,
                                  "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED]},
     # Codex: sandboxed workspace writes; ChatGPT login. Network is off in the sandbox, so
     # registry checks cannot run there (the answer key accepts Pending for that case).
-    "codex": {"skill_dir": ".agents/skills",
+    "codex": {"skill_dir": ".agents/skills", "user_copy": ".agents/skills",
               "cmd": lambda p: ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write",
                                 "--ephemeral", "--json", p]},
     # Gemini: needs a supported account; GEMINI_CLI_TRUST_WORKSPACE applies to this run only.
-    "gemini": {"skill_dir": ".agents/skills", "env": {"GEMINI_CLI_TRUST_WORKSPACE": "true"},
+    "gemini": {"skill_dir": ".agents/skills", "user_copy": ".agents/skills", "env": {"GEMINI_CLI_TRUST_WORKSPACE": "true"},
                "cmd": lambda p: ["gemini", "--approval-mode", "auto_edit", "-o", "json", "-p", p]},
 }
 
@@ -94,6 +99,7 @@ def parse_output(platform, stdout):
             return stdout, {}
         u = d.get("usage", {})
         return d.get("result", ""), {
+            "cli_error": bool(d.get("is_error")),
             "input": u.get("input_tokens", 0), "cache_write": u.get("cache_creation_input_tokens", 0),
             "cache_read": u.get("cache_read_input_tokens", 0), "output": u.get("output_tokens", 0),
             "turns": d.get("num_turns"), "list_cost_usd": d.get("total_cost_usd"),
@@ -101,18 +107,24 @@ def parse_output(platform, stdout):
             "denied": sorted({(x.get("tool_name") or "?") + ":" + str((x.get("tool_input") or {}).get("command", ""))[:40]
                               for x in d.get("permission_denials", [])})}
     if platform == "codex":
-        text, usage = "", {}
+        text, usage, failed, completed = "", {}, False, False
         for line in stdout.splitlines():
             try:
                 d = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if d.get("type") == "item.completed" and d.get("item", {}).get("type") == "agent_message":
+            if d.get("type") in ("error", "turn.failed"):
+                failed = True
+                text = text or str(d.get("message") or (d.get("error") or {}).get("message", ""))
+            elif d.get("type") == "item.completed" and d.get("item", {}).get("type") == "agent_message":
                 text = d["item"].get("text", "")
             elif d.get("type") == "turn.completed":
                 u = d.get("usage", {})
-                usage = {"input": u.get("input_tokens", 0), "cache_read": u.get("cached_input_tokens", 0),
+                completed = True
+                usage = {**usage, "input": u.get("input_tokens", 0), "cache_read": u.get("cached_input_tokens", 0),
                          "output": u.get("output_tokens", 0)}
+        if failed and not completed:  # a transient error the CLI recovered from is not a failure
+            usage["cli_error"] = True
         return text, usage
     if platform == "gemini":
         try:
@@ -123,9 +135,28 @@ def parse_output(platform, stdout):
     return stdout, {}
 
 
+def tree(path):
+    return sorted((p.relative_to(path).as_posix(), p.read_bytes().replace(b"\r\n", b"\n"))
+                  for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+
+
+def shadowed(platform):
+    """A user-level 3pkr-review that differs from the candidate would be tested instead of it."""
+    if platform == "claude" and ISOLATION:
+        return None
+    user = Path.home() / PLATFORMS[platform]["user_copy"] / SKILL.name
+    if user.exists() and tree(user) != tree(SKILL):
+        return f"user-level {user} differs from the candidate and would shadow it; sync it (install.py --scope user) or test with claude isolation"
+    return None
+
+
 def run_case(platform, case, timeout):
     spec = PLATFORMS[platform]
+    why = shadowed(platform)
+    if why:
+        return {"platform": platform, "case": case, "status": "UNVERIFIED", "why": why}
     work = Path(tempfile.mkdtemp(prefix=f"kpr3-{case}-"))
+    memhome = tempfile.mkdtemp(prefix="kpr3-evalmem-")  # hooks may run: give them an empty skill memory
     try:
         shutil.copytree(SKILL, work / spec["skill_dir"] / SKILL.name)
         if case in ("normal", "implicit"):
@@ -136,7 +167,7 @@ def run_case(platform, case, timeout):
         t0 = time.time()
         try:
             p = subprocess.run([exe, *spec["cmd"](CASES[case])[1:]], cwd=work, capture_output=True,
-                               env={**os.environ, **spec.get("env", {})},
+                               env={**os.environ, **spec.get("env", {}), "KPR3_HOME": memhome},
                                text=True, encoding="utf-8", errors="replace", timeout=timeout)
             if p.returncode and not p.stdout.strip():
                 return {"platform": platform, "case": case, "status": "UNVERIFIED",
@@ -144,6 +175,9 @@ def run_case(platform, case, timeout):
         except subprocess.TimeoutExpired:
             return {"platform": platform, "case": case, "status": "FAIL", "why": f"timeout {timeout}s"}
         text, usage = parse_output(platform, p.stdout)
+        if usage.pop("cli_error", False):  # the CLI itself failed (usage limit, auth, credits): nothing to grade
+            return {"platform": platform, "case": case, "status": "UNVERIFIED",
+                    "why": "CLI error: " + (text or "no message")[:200], "seconds": round(time.time() - t0)}
         graded = work
         try:
             graded = readable_copy(platform, work)
@@ -172,15 +206,21 @@ def run_case(platform, case, timeout):
             except Exception:
                 pass
         shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(memhome, ignore_errors=True)
 
 
 def main():
+    global ISOLATION
     ap = argparse.ArgumentParser()
     ap.add_argument("--platform", default="claude", choices=sorted(PLATFORMS))
     ap.add_argument("--case", default="all", choices=["all", *CASES])
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--timeout", type=int, default=900)
+    ap.add_argument("--with-user-settings", action="store_true",
+                    help="claude: also load user skills, plugins, hooks and CLAUDE.md (realistic routing)")
     a = ap.parse_args()
+    if a.with_user_settings:
+        ISOLATION = []
     out = ROOT / "tests" / "results"
     out.mkdir(exist_ok=True)
     cases = list(CASES) if a.case == "all" else [a.case]

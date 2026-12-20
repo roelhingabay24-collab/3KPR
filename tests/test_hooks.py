@@ -22,9 +22,15 @@ INSTALL = ROOT / "scripts" / "install.py"
 PLUGIN = ROOT / ".opencode" / "plugins" / "kpr3.js"
 
 
+STATE = tempfile.mkdtemp(prefix="kpr3-test-state-")
+MEMHOME = tempfile.mkdtemp(prefix="kpr3-test-home-")
+os.environ["KPR3_NO_VERSION"] = "1"  # installer --check skips slow `<cli> --version` calls in tests
+
+
 def run_hook(event, platform, payload, env=None):
     e = {k: v for k, v in os.environ.items()
          if k not in ("KPR3_HOOKS_OFF", "CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR", "GEMINI_SESSION_ID")}
+    e.update({"KPR3_HOOKS_STATE": STATE, "KPR3_HOME": MEMHOME})
     e.update(env or {})
     raw = payload if isinstance(payload, str) else json.dumps(payload)
     args = [sys.executable, str(HOOK), event] + (["--platform", platform] if platform else [])
@@ -131,6 +137,7 @@ class CoreAndAdapters(unittest.TestCase):
     def test_opencode_plugin_under_node(self):
         (self.root / ".kpr3").mkdir()
         shutil.copy2(HOOK, self.root / ".kpr3" / HOOK.name)
+        shutil.copy2(ROOT / ".kpr3" / "kpr3_memory.py", self.root / ".kpr3" / "kpr3_memory.py")
         script = f"""
         const m = await import({json.dumps(PLUGIN.as_uri())});
         const hooks = await m.Kpr3Plugin({{ directory: {json.dumps(str(self.root))} }});
@@ -138,13 +145,84 @@ class CoreAndAdapters(unittest.TestCase):
         await hooks["tool.execute.after"]({{ tool: "edit", sessionID: "{self.sid}", args: {{ filePath: {json.dumps(str(self.root / "CLAUDE.md"))} }} }}, out);
         const other = {{ output: "ok" }};
         await hooks["tool.execute.after"]({{ tool: "bash", sessionID: "{self.sid}", args: {{}} }}, other);
-        console.log(JSON.stringify([out.output, other.output]));
+        const sk = {{ output: "skill body" }};
+        await hooks["tool.execute.after"]({{ tool: "skill", sessionID: "{self.sid}", args: {{ id: "anything" }} }}, sk);
+        console.log(JSON.stringify([out.output, other.output, sk.output]));
         """
-        p = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+        p = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
+                           env={**os.environ, "KPR3_HOOKS_STATE": STATE, "KPR3_HOME": MEMHOME})
         self.assertEqual(p.returncode, 0, p.stderr)
-        edited, untouched = json.loads(p.stdout)
+        edited, untouched, skill = json.loads(p.stdout)
         self.assertIn("3pkr-review", edited)
         self.assertEqual(untouched, "ok")
+        self.assertIn("learn anything", skill)
+
+
+class SkillLoadAndDedupe(unittest.TestCase):
+    """skill-load: governed memory injected once per skill per session, on every platform."""
+
+    def setUp(self):
+        self.sid = "s-" + uuid.uuid4().hex
+        sys.path.insert(0, str(ROOT / ".kpr3"))
+        import kpr3_memory as mem
+        self.skill = "demo-" + uuid.uuid4().hex[:6]
+        mem.Store(Path(MEMHOME)).learn(self.skill, "Run migrations before restart.", evidence="incident 7")
+
+    def test_claude_skill_tool(self):
+        p = {"session_id": self.sid, "tool_name": "Skill", "tool_input": {"skill": self.skill}}
+        ctx = context(run_hook("skill-load", "claude", p)[1])
+        self.assertEqual(ctx["hookEventName"], "PostToolUse")
+        self.assertIn("Run migrations before restart.", ctx["additionalContext"])
+        self.assertIn("learn " + self.skill, ctx["additionalContext"])
+        self.assertEqual(run_hook("skill-load", "claude", p)[1], "")  # once per skill per session
+
+    def test_claude_typed_command(self):
+        p = {"session_id": self.sid, "hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command",
+             "command_name": "plugin:" + self.skill, "prompt": "/x"}
+        ctx = context(run_hook("skill-load", "claude", p)[1])
+        self.assertEqual(ctx["hookEventName"], "UserPromptExpansion")
+        self.assertIn("Run migrations", ctx["additionalContext"])
+
+    def test_skill_without_memory_gets_only_the_hint(self):
+        p = {"session_id": self.sid, "tool_name": "Skill", "tool_input": {"skill": "no-memory-skill"}}
+        text = context(run_hook("skill-load", "claude", p)[1])["additionalContext"]
+        self.assertNotIn("3KPR memory", text)
+        self.assertIn("learn no-memory-skill", text)
+
+    def test_gemini_and_opencode(self):
+        g = run_hook("skill-load", "gemini", {"tool_name": "activate_skill", "tool_input": {"name": self.skill}},
+                     {"GEMINI_SESSION_ID": self.sid})[1]
+        self.assertEqual(context(g)["hookEventName"], "AfterTool")
+        o = run_hook("skill-load", "opencode", {"sessionID": self.sid + "o", "tool": "skill", "args": {"id": self.skill}})[1]
+        self.assertIn("Run migrations", o)
+
+    def test_other_tools_silent(self):
+        self.assertEqual(run_hook("skill-load", "claude", {"session_id": self.sid, "tool_name": "Read",
+                                                           "tool_input": {"file_path": "x"}}), (0, ""))
+        self.assertEqual(run_hook("skill-load", "gemini", {"tool_name": "read_file", "tool_input": {"name": "x"}},
+                                  {"GEMINI_SESSION_ID": self.sid}), (0, ""))
+
+    def test_codex_session_start_lists_memory_and_hint(self):
+        out = run_hook("session-start", "codex", {"session_id": self.sid, "cwd": tempfile.gettempdir()})[1]
+        text = context(out)["additionalContext"]
+        self.assertIn(self.skill, text)
+        self.assertIn("recall <skill>", text)
+
+    def test_user_and_project_copies_speak_once(self):
+        """Two copies of the hook (user + project scope) run at the same moment: one output."""
+        p = json.dumps({"session_id": self.sid, "tool_name": "Skill", "tool_input": {"skill": self.skill}})
+        e = {**os.environ, "KPR3_HOOKS_STATE": STATE, "KPR3_HOME": MEMHOME}
+        procs = [subprocess.Popen([sys.executable, str(HOOK), "skill-load", "--platform", "claude"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, text=True, env=e) for _ in range(6)]
+        outs = [pr.communicate(p, timeout=30)[0].strip() for pr in procs]
+        self.assertEqual(sum(bool(o) for o in outs), 1, outs)
+
+    def test_user_level_skill_edit_counts_as_agent_doc(self):
+        home_skill = Path(tempfile.gettempdir()) / "kpr3-elsewhere" / ".claude" / "skills" / "x" / "SKILL.md"
+        out = run_hook("post-edit", "claude", {"session_id": self.sid, "tool_name": "Edit",
+                                               "tool_input": {"file_path": str(home_skill)}},
+                       {"CLAUDE_PROJECT_DIR": str(ROOT / "tests" / "fixtures")})[1]
+        self.assertIn("3pkr-review", context(out)["additionalContext"])
 
 
 class Installer(unittest.TestCase):
@@ -167,6 +245,8 @@ class Installer(unittest.TestCase):
         r = self.run_install("--check", "--platform", "all")
         self.assertIn("CHECK PASS", r.stdout, r.stdout)
         self.assertEqual(len(self.j(".codex/hooks.json")["hooks"]["PostToolUse"]), 1)
+        self.assertEqual(len(self.j(".claude/settings.json")["hooks"]["PostToolUse"]), 2)  # post-edit + skill-load
+        self.assertIn("UserPromptExpansion", self.j(".claude/settings.json")["hooks"])
         self.assertEqual(self.j(".gemini/settings.json")["hooks"]["AfterTool"][0]["hooks"][0]["timeout"], 10000)
         # opencode reuses an existing skill dir: no third copy
         self.assertFalse((self.p / ".opencode" / "skills").exists())
@@ -184,7 +264,7 @@ class Installer(unittest.TestCase):
             (self.p / rel).write_text(json.dumps(data), encoding="utf-8")
         self.run_install("--platform", "all")
         self.assertEqual(self.j(".claude/settings.json")["permissions"], originals[".claude/settings.json"]["permissions"])
-        self.assertEqual(len(self.j(".claude/settings.json")["hooks"]["PostToolUse"]), 2)
+        self.assertEqual(len(self.j(".claude/settings.json")["hooks"]["PostToolUse"]), 3)
         self.assertEqual(self.run_install("--uninstall", "--platform", "all").returncode, 0)
         for rel, data in originals.items():
             self.assertEqual(self.j(rel), data, rel)
@@ -205,12 +285,69 @@ class Installer(unittest.TestCase):
         self.run_install("--uninstall")
         self.assertTrue(skill.exists())
 
+    def test_modified_skill_backed_up_before_reinstall(self):
+        self.run_install("--platform", "claude")
+        skill = self.p / ".claude" / "skills" / "3pkr-review" / "SKILL.md"
+        skill.write_text(skill.read_text(encoding="utf-8") + "\nmy local edit\n", encoding="utf-8")
+        self.assertIn("backed up modified", self.run_install("--platform", "claude").stdout)
+        saved = list((self.p / ".kpr3" / "backups").rglob("SKILL.md"))
+        self.assertEqual(len(saved), 1)
+        self.assertIn("my local edit", saved[0].read_text(encoding="utf-8"))
+        self.assertNotIn("my local edit", skill.read_text(encoding="utf-8"))
+
     def test_refuses_invalid_json(self):
         (self.p / ".claude").mkdir()
         (self.p / ".claude" / "settings.json").write_text("{broken", encoding="utf-8")
         r = self.run_install()
         self.assertEqual(r.returncode, 1)
         self.assertEqual((self.p / ".claude" / "settings.json").read_text(encoding="utf-8"), "{broken")
+
+
+class UserScope(unittest.TestCase):
+    """--scope user in a temporary home folder (KPR3_USER_HOME); the real home is never touched."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.h = Path(self.tmp.name)
+        self.env = {**os.environ, "KPR3_USER_HOME": str(self.h)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_install(self, *args):
+        return subprocess.run([sys.executable, str(INSTALL), "--scope", "user", *args], capture_output=True,
+                              text=True, timeout=60, env=self.env)
+
+    def test_install_link_check_uninstall(self):
+        own = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "my-own-hook"}]}]}, "model": "x"}
+        (self.h / ".claude").mkdir()
+        (self.h / ".claude" / "settings.json").write_text(json.dumps(own), encoding="utf-8")
+        (self.h / ".kpr3" / "memory").mkdir(parents=True)
+        (self.h / ".kpr3" / "memory" / "keep.jsonl").write_text("{}\n", encoding="utf-8")
+        for _ in range(2):
+            r = self.run_install("--platform", "claude,codex,gemini")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.run_install("--check", "--platform", "claude,codex,gemini")
+        self.assertIn("CHECK PASS", r.stdout, r.stdout)
+        link = self.h / ".claude" / "skills" / "3pkr-review"
+        self.assertTrue(link.is_symlink() or os.path.isjunction(link))  # single source in ~/.agents/skills
+        cmd = json.dumps(self.j(".claude/settings.json"))
+        self.assertIn((self.h / ".kpr3" / "kpr3_hooks.py").as_posix(), cmd)
+        self.assertNotIn("CLAUDE_PROJECT_DIR", cmd)
+        self.run_install("--uninstall", "--platform", "claude,codex,gemini")
+        self.assertEqual(self.j(".claude/settings.json"), own)
+        self.assertFalse(link.exists() or os.path.lexists(link))
+        self.assertFalse((self.h / ".agents" / "skills" / "3pkr-review").exists())
+        self.assertTrue((self.h / ".kpr3" / "memory" / "keep.jsonl").exists())  # user data stays
+
+    def test_all_skips_missing_clis(self):
+        r = self.run_install("--platform", "all")
+        if not shutil.which("opencode"):
+            self.assertIn("skipped (CLI not installed): opencode", r.stdout)
+            self.assertFalse((self.h / ".config" / "opencode").exists())
+
+    def j(self, rel):
+        return json.loads((self.h / rel).read_text(encoding="utf-8"))
 
 
 class RepoConsistency(unittest.TestCase):

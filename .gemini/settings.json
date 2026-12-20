@@ -24,6 +24,17 @@
             "timeout": 10000
           }
         ]
+      },
+      {
+        "matcher": "activate_skill",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "kpr3-skill-load",
+            "command": "python .kpr3/kpr3_hooks.py skill-load --platform gemini",
+            "timeout": 10000
+          }
+        ]
       }
     ]
   }

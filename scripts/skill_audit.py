@@ -14,6 +14,7 @@ not proof of duplication.
 """
 
 import argparse
+import os
 import json
 import re
 from itertools import combinations
@@ -57,11 +58,15 @@ def default_roots(project):
 
 
 def scan(roots):
-    skills = []
+    skills, seen = [], set()
     for root in roots:
         if not root.exists():
             continue
         for md in sorted(root.glob("*/SKILL.md")):
+            real = os.path.realpath(md.parent)
+            if real in seen:  # a link (e.g. ~/.claude/skills/x -> ~/.agents/skills/x): same files, count once
+                continue
+            seen.add(real)
             fm = frontmatter(md.read_text(encoding="utf-8", errors="replace"))
             desc = fm.get("description", "")
             auto = fm.get("disable-model-invocation", "").lower() != "true"

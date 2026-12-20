@@ -4,6 +4,24 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added (V3: skills memory and knowledge governance, `docs/V3.md`)
+
+- Skill memory: `.kpr3/kpr3_memory.py`, one append-only log per skill in `~/.kpr3/memory/`, shared by all platforms. Facts with evidence are confirmed, without evidence assumptions; duplicates and secrets are refused, contradictions become pending, improvements need evidence and keep history, `revert` rolls back. No model calls.
+- `skill-load` hook: shows a skill's memory when it loads (Claude Code `Skill` / `UserPromptExpansion`, Gemini CLI `activate_skill`, OpenCode `skill`), once per skill per session; Codex lists skills with memory at session start instead.
+- `install.py --scope user`: installs the core, hooks and skill once for every project (skill in `~/.agents/skills`, linked from `~/.claude/skills`); skips CLIs that are not installed; uninstall keeps memory and backups.
+- `scripts/global_skills.py`: `plan`, `apply`, `describe`, `check`, `restore` for global skill folders, with backups and exact restore.
+- `tests/bench.py` (startup tokens, skill-selection accuracy, memory retrieval, dedupe, hook latency), `tests/fixtures/skill_selection.json`, `tests/fixtures/select_project/`, `tests/fixtures/memory_bench.json`, `tests/test_memory.py`, `tests/test_global_skills.py`; new hook and user-scope installer tests (56 unit tests in all).
+
+### Changed (V3)
+
+- Hooks: an atomic per-session marker replaces the read-modify-write state file, so a user-scope and a project-scope copy never both speak; agent-doc detection covers user-level skills and instruction files.
+- `tests/run_eval.py`: Claude runs with `--setting-sources project,local` (independent of user skills, plugins, hooks and CLAUDE.md; `--with-user-settings` restores the old condition); hooks get an empty memory store; a CLI error is UNVERIFIED instead of a false FAIL; a user-level copy that differs from the candidate is refused.
+- `scripts/skill_audit.py` counts a linked skill folder once.
+- Install: a modified skill folder is saved to `.kpr3/backups/` before it is replaced.
+- Global skills on this machine (approved 2026-12-20, backed up): duplicate `reverse-engineer-anything` removed from `~/.claude/skills` (the `rea` plugin's newer copy remains), `ui-ux-pro-max` linked to its single source, seven design-skill descriptions rewritten to disjoint jobs.
+
+**V3 results** (`docs/V3.md` §4): fixture 21/21 on all 5 Claude runs (grader and answer key unchanged), missing 3/3, failure 4/4. Design-skill selection 27/48 → 38/48. Startup tokens unchanged (63,297 → 63,304). Memory retrieval 10/12 top-1, duplicates 2/4 (paraphrases missed). Hook median +25-35 ms. Codex V3 runs blocked (workspace out of credits).
+
 ### Added
 
 - `docs/GUIDE.md`: getting the repo, trying it out, install scopes, adoption in new and existing projects, example prompts, day-to-day use, limits.
