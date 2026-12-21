@@ -343,7 +343,9 @@ class UserScope(unittest.TestCase):
     def test_all_skips_missing_clis(self):
         r = self.run_install("--platform", "all")
         if not shutil.which("opencode"):
-            self.assertIn("skipped (CLI not installed): opencode", r.stdout)
+            skipped = [ln for ln in r.stdout.splitlines() if ln.startswith("skipped (CLI not installed): ")]
+            self.assertEqual(len(skipped), 1, r.stdout)
+            self.assertIn("opencode", skipped[0].split(": ", 1)[1].split(", "))  # any other CLI may be missing too
             self.assertFalse((self.h / ".config" / "opencode").exists())
 
     def j(self, rel):
