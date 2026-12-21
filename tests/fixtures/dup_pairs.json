@@ -1,0 +1,41 @@
+{
+  "_note": "Labelled fact pairs for tests/bench.py dedup. Written before the detector was built and not tuned to it. kind: duplicate (b restates a), distinct (a different fact that shares many words with a; refusing b would lose memory), conflict (b contradicts a). Some duplicates are paraphrases with almost no shared words: a lexical method is expected to miss them, and that is measured, not hidden.",
+  "pairs": [
+    {"kind": "duplicate", "a": "Run database migrations before restarting the API service.", "b": "run the database migrations before you restart the API service"},
+    {"kind": "duplicate", "a": "Run database migrations before restarting the API service.", "b": "Apply schema changes first, then bounce the API."},
+    {"kind": "duplicate", "a": "Tailwind 4 defines custom colors in the @theme block, not tailwind.config.js.", "b": "Tailwind 4 custom colors go in the @theme block, not in tailwind.config.js."},
+    {"kind": "duplicate", "a": "Prefer primary documentation over blog posts for API facts.", "b": "For API facts, primary docs beat blog posts."},
+    {"kind": "duplicate", "a": "Rollbacks use the previous image tag, never latest.", "b": "Roll back to the prior image tag; never use latest."},
+    {"kind": "duplicate", "a": "GitHub code search needs an authenticated request.", "b": "Unauthenticated GitHub code search requests are rejected."},
+    {"kind": "duplicate", "a": "The npm registry search API caps results at 250 per page.", "b": "npm registry search returns at most 250 results per page."},
+    {"kind": "duplicate", "a": "Dark mode switches the dark class on the html element.", "b": "Toggling dark mode adds or removes the dark class on <html>."},
+    {"kind": "duplicate", "a": "Use the cn helper to merge conditional class names.", "b": "Merge conditional classNames with cn()."},
+    {"kind": "duplicate", "a": "Health checks must pass on three consecutive probes before traffic shifts.", "b": "Traffic shifts only after 3 consecutive passing health probes."},
+    {"kind": "duplicate", "a": "Record the access date next to every cited URL.", "b": "Every cited URL gets its access date recorded beside it."},
+    {"kind": "duplicate", "a": "PowerShell 5.1 has no && operator; chain with ; and check $?.", "b": "Windows PowerShell 5.1 does not support &&; use ; with a $? check."},
+    {"kind": "duplicate", "a": "Codex exec needs stdin closed or it waits for input.", "b": "codex exec hangs reading stdin unless stdin is DEVNULL."},
+    {"kind": "duplicate", "a": "The staging cluster scales to zero overnight; the first request takes 40 seconds.", "b": "First request to staging after the night is slow (~40 s) because it scales to zero."},
+    {"kind": "duplicate", "a": "Quote paths with spaces in shell commands.", "b": "Paths containing spaces must be quoted in shell commands."},
+    {"kind": "duplicate", "a": "Gemini activate_skill passes the skill in the name parameter.", "b": "activate_skill (Gemini) takes the skill name in its name param."},
+
+    {"kind": "distinct", "a": "Run database migrations before restarting the API service.", "b": "Run database backups before restarting the API service."},
+    {"kind": "distinct", "a": "Tailwind 4 defines custom colors in the @theme block.", "b": "Tailwind 3 defines custom colors in tailwind.config.js."},
+    {"kind": "distinct", "a": "The npm registry search API caps results at 250 per page.", "b": "The GitHub search API caps results at 100 per page."},
+    {"kind": "distinct", "a": "Rollbacks use the previous image tag.", "b": "Deploys use the newest image tag."},
+    {"kind": "distinct", "a": "Dark mode switches the dark class on the html element.", "b": "Dark mode is stored in localStorage under the theme key."},
+    {"kind": "distinct", "a": "Use the cn helper to merge conditional class names.", "b": "Use the clsx helper only in legacy components."},
+    {"kind": "distinct", "a": "Health checks must pass on three consecutive probes before traffic shifts.", "b": "Health checks time out after three seconds."},
+    {"kind": "distinct", "a": "Record the access date next to every cited URL.", "b": "Record the commit hash next to every benchmark result."},
+    {"kind": "distinct", "a": "Codex exec needs stdin closed.", "b": "Codex hooks need trust via /hooks."},
+    {"kind": "distinct", "a": "Quote paths with spaces in shell commands.", "b": "Prefer literal-path file operations in PowerShell."},
+    {"kind": "distinct", "a": "The staging cluster scales to zero overnight.", "b": "The production cluster keeps three nodes overnight."},
+    {"kind": "distinct", "a": "Gemini activate_skill passes the skill in the name parameter.", "b": "OpenCode's skill tool passes the skill in the id parameter."},
+    {"kind": "distinct", "a": "Prefer primary documentation over blog posts for API facts.", "b": "Prefer changelogs over release blog posts for version dates."},
+    {"kind": "distinct", "a": "GitHub code search needs an authenticated request.", "b": "GitHub REST search allows 10 unauthenticated requests per minute."},
+
+    {"kind": "conflict", "a": "Run migrations before restarting the API.", "b": "Do not run migrations before restarting the API."},
+    {"kind": "conflict", "a": "shadcn Dialog needs DialogTitle for screen readers.", "b": "shadcn Dialog does not need DialogTitle for screen readers."},
+    {"kind": "conflict", "a": "Use the cn helper to merge class names.", "b": "Never use the cn helper to merge class names."},
+    {"kind": "conflict", "a": "Codex skill-load hooks work through the Bash tool.", "b": "Codex skill-load hooks cannot work through the Bash tool."}
+  ]
+}

@@ -17,7 +17,7 @@ Your AI coding agent follows its instruction files (`CLAUDE.md`, `AGENTS.md`, `G
 **Fix:** a fixture with 11 planted problems, an automatic grader, and a headless runner. Every change to the skill is re-run and compared before it ships.
 
 **#5: Skills forget what they learned.** A skill hits the same error, or repeats a mistake you already corrected, in every new session.
-**Fix:** skill memory. When a run proves something reusable, the agent records it with `kpr3_memory.py`: with evidence it is **confirmed**, without it stays an **assumption**, a duplicate is **rejected**, a contradiction becomes **pending**, and a better version **improves** the old one while keeping its history. The next time that skill loads, on any platform, its memory comes with it. No memory is loaded at session start.
+**Fix:** skill memory. When a run proves something reusable, the agent records it with `kpr3_memory.py`: with evidence it is **confirmed**, without it stays an **assumption**, an exact duplicate is **rejected**, a likely restatement is stored and flagged for you to resolve, a contradiction becomes **pending**, and a better version **improves** the old one while keeping its history. The next time that skill loads, on any platform, its memory comes with it. No memory is loaded at session start.
 
 **#6: Your global skills fight each other.** Copies drift apart, the same skill loads twice, and one skill's description claims to be the default for everything.
 **Fix:** `scripts/global_skills.py` keeps one real copy per skill (linked, the way the `skills` CLI does), drops copies a plugin already provides, rewrites conflicting descriptions, and flags any that come back after an update. Every change is backed up and can be restored exactly.

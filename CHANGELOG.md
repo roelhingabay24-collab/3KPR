@@ -20,6 +20,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Install: a modified skill folder is saved to `.kpr3/backups/` before it is replaced.
 - Global skills on this machine (approved 2026-12-20, backed up): duplicate `reverse-engineer-anything` removed from `~/.claude/skills` (the `rea` plugin's newer copy remains), `ui-ux-pro-max` linked to its single source, seven design-skill descriptions rewritten to disjoint jobs.
 
+### Changed (V3.1: memory deduplication)
+
+- `kpr3_memory.py learn` refuses only an exact duplicate (same normalized terms and polarity). A merely similar fact (term overlap ≥ 0.6, exact or by character trigrams) is stored and reported as a possible duplicate, to be resolved with `improve` / `reject`; nothing is merged or dropped automatically. New `similar [skill]` command; `stats` counts pending entries and possible duplicates. Malformed but valid-JSON log lines are skipped instead of breaking reads.
+- `tests/bench.py dedup [--holdout]` grades labelled pairs (`tests/fixtures/dup_pairs.json`, `dup_pairs_holdout.json`); `bench.py local` also reports flagged duplicates. 4 new memory tests and a CLI check for `stats` / `similar` (60 unit tests in all).
+
+**V3.1 results** (`docs/V3.md` §4): duplicates caught 2/16 → 14/16 (holdout 2/10 → 9/10); distinct facts refused 1/14 → 0/14; distinct facts flagged 0/14 → 4/14 (holdout 0/8 → 6/8, all differing in a number or subject: Pending); retrieval top-1 10/12 → 9/12 strict (11/12 counting flagged restatements).
+
 **V3 results** (`docs/V3.md` §4): fixture 21/21 on all 5 Claude runs (grader and answer key unchanged), missing 3/3, failure 4/4. Design-skill selection 27/48 → 38/48. Startup tokens unchanged (63,297 → 63,304). Memory retrieval 10/12 top-1, duplicates 2/4 (paraphrases missed). Hook median +25-35 ms. Codex V3 runs blocked (workspace out of credits).
 
 ### Added

@@ -6,7 +6,9 @@ Open questions and retired decisions. Confirmed decisions live in the operationa
 
 - 2026-12-20 — Tree-sitter / ast-grep: adopt only if a run shows grep failing to verify code-symbol claims. (source: V2 review §3)
 
-- 2026-12-21 — Paraphrased duplicates in skill memory: the deterministic similarity check catches restatements (2/4 in `tests/fixtures/memory_bench.json`) but not paraphrases ("Apply schema changes first, then bounce the API"). Adopt embeddings or a model-based check only if paraphrased duplicates pile up in real stores (`kpr3_memory.py stats` / `show --all`). (source: `docs/V3.md` §4)
+- 2026-12-21 — Paraphrased duplicates in skill memory: the deterministic similarity check catches restatements (2/4 in `tests/fixtures/memory_bench.json`) but not paraphrases ("Apply schema changes first, then bounce the API"). Adopt embeddings or a model-based check only if paraphrased duplicates pile up in real stores (`kpr3_memory.py stats` / `show --all`). Update 2026-12-21: trigram term matching now flags 14/16 duplicates (holdout 9/10); the misses are paraphrases with few shared words. (source: `docs/V3.md` §4)
+
+- 2026-12-21 — Possible-duplicate false alarms in skill memory: the holdout flags 6/8 distinct facts, each differing from its pair in a number or its subject (2 MB / 200 MB, 72 h / 24 h, image / video); the dev set shows the same pattern (250 / 100, Tailwind 4 / 3). Candidate rule: different numbers mean different facts. Not applied: the holdout has been seen, so a rule chosen now needs new held-out pairs to measure it. A false alarm only adds a note; nothing is lost. (source: `docs/V3.md` §4, `tests/results/bench.jsonl` label v3.1)
 
 ## Superseded
 

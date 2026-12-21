@@ -7,6 +7,7 @@
     python kpr3_memory.py revert  <skill> <seq>                      undo one logged change (rollback)
     python kpr3_memory.py recall  <skill> [query] [--k 5]           ranked, active entries only
     python kpr3_memory.py show    <skill> [--all]                   --all adds history and rejected proposals
+    python kpr3_memory.py similar [skill]                           possible duplicates, for improve / reject
     python kpr3_memory.py stats
 
 Store: $KPR3_HOME/memory/<skill>.jsonl (default ~/.kpr3), one append-only event log per skill,
@@ -15,9 +16,11 @@ every version, its evidence and every rejected proposal stay readable, and `reve
 
 Rules (deterministic, no model call):
   - A fact with evidence is stored as confirmed; without evidence it is an assumption, never a fact.
-  - A near-duplicate of an active entry is rejected (or, if it brings evidence for an assumption,
-    confirms it). A near-match with opposite polarity (not/never/avoid...) is a conflict: stored as
-    pending, the existing entry is untouched.
+  - A fact whose normalized terms equal an active entry's is refused as a duplicate (or, if it brings
+    evidence for an assumption, confirms it). A merely similar fact (shared terms, matched exactly or
+    by character trigrams) is stored and reported as a possible duplicate: a person or agent resolves
+    it with improve / reject; nothing is merged or dropped automatically. A near-match with opposite
+    polarity (not/never/avoid...) is a conflict: stored as pending, the existing entry is untouched.
   - Improve and confirm need evidence; reject needs a reason; confirmed entries are never replaced
     silently. Text that looks like a secret, or longer than MAX_CHARS, is refused.
 Standard library only.
@@ -32,13 +35,15 @@ import time
 from pathlib import Path
 
 MAX_CHARS = 300
-DUP = 0.75          # token-set similarity at or above which two facts are the same fact
-NEAR = 0.5          # similarity at or above which opposite polarity is a conflict
+SIMILAR = 0.6       # soft term overlap at or above which a fact is reported as a possible duplicate
+TERM_MATCH = 0.6    # character-trigram Dice at or above which two terms count as the same word
+NEAR = 0.5          # term-set similarity at or above which opposite polarity is a conflict
 STATUS_RANK = {"confirmed": 0, "assumption": 1, "pending": 2}
 NEGATIONS = {"not", "never", "no", "don't", "dont", "doesn't", "doesnt", "avoid", "without", "cannot",
              "can't", "cant", "isn't", "isnt", "aren't", "arent", "won't", "wont", "shouldn't", "fails"}
 STOP = {"a", "an", "the", "is", "are", "be", "to", "of", "in", "on", "for", "and", "or", "it", "its", "this",
-        "that", "with", "as", "by", "at", "use", "uses", "when", "if", "then", "so", "do", "does"}
+        "that", "with", "as", "by", "at", "use", "uses", "when", "if", "then", "so", "do", "does",
+        "you", "your", "we", "our", "i", "my", "they", "their"}
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,}"
                     r"|\b[A-Za-z0-9+/]{40,}={0,2}\b)", re.I)
@@ -79,6 +84,35 @@ def similarity(a, b):
     return len(ta & tb) / len(ta | tb) if ta and tb else 0.0
 
 
+def _grams(w):
+    w = f" {w} "
+    return {w[i:i + 3] for i in range(len(w) - 2)}
+
+
+def _same_word(a, b):
+    """Equal, or (both 4+ chars) close in character trigrams: quote/quoted, deploy/deployment (not docs/documentation)."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 4:
+        return False
+    ga, gb = _grams(a), _grams(b)
+    return 2 * len(ga & gb) / (len(ga) + len(gb)) >= TERM_MATCH
+
+
+def overlap(a, b):
+    """Share of the shorter fact's terms found in the other fact (exactly or by trigram match)."""
+    ta, tb = terms(a), terms(b)
+    if not ta or not tb:
+        return 0.0
+    small, big = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return sum(1 for x in small if x in big or any(_same_word(x, y) for y in big)) / len(small)
+
+
+def same_fact(a, b):
+    """Deterministic duplicate: identical normalized terms and polarity. Only this is refused automatically."""
+    return terms(a) == terms(b) and bool(terms(a)) and negated(a) == negated(b)
+
+
 class Store:
     def __init__(self, root=None):
         self.root = Path(root) if root else home()
@@ -93,11 +127,17 @@ class Store:
         if not p.exists():
             return []
         out = []
-        for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            raw = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        for line in raw.splitlines():
             try:
-                out.append(json.loads(line))
+                ev = json.loads(line)
             except ValueError:
-                continue  # a torn last line never breaks reading
+                continue  # a torn or corrupted line never breaks reading
+            if isinstance(ev, dict):
+                out.append(ev)
         return out
 
     def _append(self, skill, ev):
@@ -112,16 +152,20 @@ class Store:
     # ------------------------------------------------------------------ state
     def state(self, skill):
         evs = self.events(skill)
-        reverted = {e["target"] for e in evs if e.get("op") == "revert"}
+        reverted = {e.get("target") for e in evs if e.get("op") == "revert"}
         entries, rejected = {}, []
         for e in evs:
             if e.get("seq") in reverted or e.get("op") == "revert":
                 continue
             op = e.get("op")
             if op in ("add", "improve"):
+                if not (str(e.get("id", "")).isdigit() and isinstance(e.get("text"), str)
+                        and e.get("status") in STATUS_RANK):
+                    continue  # a valid-JSON but malformed entry is skipped, not fatal
                 entries[e["id"]] = {"id": e["id"], "text": e["text"], "status": e["status"],
                                     "evidence": e.get("evidence"), "source": e.get("source"),
-                                    "conflicts": e.get("conflicts"), "since": e["ts"], "active": True}
+                                    "conflicts": e.get("conflicts"), "similar_to": e.get("similar_to"),
+                                    "since": e.get("ts"), "active": True}
                 if op == "improve" and e.get("supersedes") in entries:
                     entries[e["supersedes"]]["active"] = False
                     entries[e["supersedes"]]["superseded_by"] = e["id"]
@@ -154,25 +198,38 @@ class Store:
             return {"outcome": "reject", "reason": "looks like a secret; not stored"}  # never logged
         if len(text) > MAX_CHARS:
             return self._refuse(skill, text[:MAX_CHARS], f"longer than {MAX_CHARS} characters; state one fact")
-        for x in self.active(skill):
-            sim = similarity(text, x["text"])
-            if sim >= DUP and negated(text) == negated(x["text"]):
+        current = self.active(skill)
+        for x in current:
+            if same_fact(text, x["text"]):
                 if x["status"] == "assumption" and evidence:
                     return self.confirm(skill, x["id"], evidence)
                 return self._refuse(skill, text, f"duplicate of [{x['id']}]", duplicate_of=x["id"])
-            if sim >= NEAR and negated(text) != negated(x["text"]):
-                ev = self._append(skill, {"op": "add", "id": self._next_id(skill), "text": text,
-                                          "status": "pending", "evidence": evidence, "source": source,
-                                          "conflicts": x["id"]})
-                return {"outcome": "pending", "id": ev["id"], "reason": f"contradicts [{x['id']}]; kept for a decision"}
+        similar = []
+        for x in current:
+            if negated(text) != negated(x["text"]):
+                if similarity(text, x["text"]) >= NEAR:
+                    ev = self._append(skill, {"op": "add", "id": self._next_id(skill), "text": text,
+                                              "status": "pending", "evidence": evidence, "source": source,
+                                              "conflicts": x["id"]})
+                    return {"outcome": "pending", "id": ev["id"],
+                            "reason": f"contradicts [{x['id']}]; kept for a decision"}
+            elif x["status"] != "pending" and overlap(text, x["text"]) >= SIMILAR:
+                similar.append(x["id"])
         if status == "pending":
             st = "pending"
         else:
             st = "confirmed" if evidence else "assumption"
         ev = self._append(skill, {"op": "add", "id": self._next_id(skill), "text": text, "status": st,
-                                  "evidence": evidence, "source": source})
-        note = None if evidence or status in (None, "assumption", "pending") else "no evidence: stored as assumption"
-        return {"outcome": "approve", "id": ev["id"], "status": st, **({"note": note} if note else {})}
+                                  "evidence": evidence, "source": source,
+                                  **({"similar_to": similar} if similar else {})})
+        out = {"outcome": "approve", "id": ev["id"], "status": st}
+        if similar:  # stored, not merged: the decision stays with a person or agent
+            out["possible_duplicates"] = similar
+            out["note"] = (f"possible duplicate of {', '.join('[' + i + ']' for i in similar)}: if it restates one, "
+                           f"reject one of them (reject <skill> <id> --reason ...) or improve it into one fact")
+        elif not (evidence or status in (None, "assumption", "pending")):
+            out["note"] = "no evidence: stored as assumption"
+        return out
 
     def confirm(self, skill, id_, evidence):
         entries, _ = self.state(skill)
@@ -257,8 +314,23 @@ class Store:
             tail.append(f"{pending} pending conflict(s): see `show`.")
         return "\n".join([head, *lines, *([" ".join(tail)] if tail else [])])
 
-    def skills(self):
-        return sorted(p.stem for p in self.dir.glob("*.jsonl")) if self.dir.exists() else []
+    def similar(self, skill):
+        """Possible duplicates among active, non-pending entries, most similar first. Report only."""
+        items = [x for x in self.active(skill) if x["status"] != "pending"]
+        out = []
+        for i, a in enumerate(items):
+            for b in items[i + 1:]:
+                if negated(a["text"]) == negated(b["text"]):
+                    score = overlap(a["text"], b["text"])
+                    if score >= SIMILAR:
+                        out.append({"ids": [a["id"], b["id"]], "score": round(score, 2),
+                                    "texts": [a["text"], b["text"]]})
+        return sorted(out, key=lambda r: -r["score"])
+
+    def skills(self, with_memory=False):
+        """Skills that have a log; with_memory: only those with at least one active entry."""
+        names = sorted(p.stem for p in self.dir.glob("*.jsonl")) if self.dir.exists() else []
+        return [n for n in names if self.active(n)] if with_memory else names
 
 
 def cli_hint(skill=None):
@@ -282,6 +354,7 @@ def main(argv):
     p = sub.add_parser("recall"); p.add_argument("skill"); p.add_argument("query", nargs="?", default="")
     p.add_argument("--k", type=int, default=5)
     p = sub.add_parser("show"); p.add_argument("skill"); p.add_argument("--all", action="store_true")
+    p = sub.add_parser("similar"); p.add_argument("skill", nargs="?")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     s = Store()
@@ -302,8 +375,15 @@ def main(argv):
         r = list(entries.values()) if a.all else s.active(a.skill)
         if a.all:
             r = {"entries": r, "refused": refused, "log": str(s.path(a.skill))}
+    elif a.cmd == "similar":
+        names = [skill_key(a.skill)] if a.skill else s.skills()
+        r = {k: found for k in names if (found := s.similar(k))}
     else:
-        r = {k: {"active": len(s.active(k)), "events": len(s.events(k))} for k in s.skills()}
+        r = {}
+        for k in s.skills():
+            act = s.active(k)
+            r[k] = {"active": len(act), "pending": sum(x["status"] == "pending" for x in act),
+                    "possible_duplicates": len(s.similar(k)), "events": len(s.events(k))}
     print(json.dumps(r, indent=1, ensure_ascii=False))
     return 0
 

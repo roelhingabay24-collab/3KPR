@@ -171,4 +171,4 @@ Claude also runs the review on its own when it edits agent docs; typing the comm
 - It reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
 - A rule counts as in force when nothing contradicts it. The review keeps undocumented rules, and checks only the claims it can verify (files, installed tools, package registries, official docs).
 - Between two conflicting approvals, the later date wins regardless of who approved. If authority matters, settle it in `DECISIONS.md`.
-- Skill memory matches facts by shared words, not meaning: a paraphrase of a stored fact is not caught as a duplicate, and a query with different words can miss it. `recall <skill>` with no query lists everything.
+- Skill memory matches facts by shared words, not meaning: a paraphrase with few shared words is not caught as a duplicate, two facts that differ only in a number can be flagged as possible duplicates (the fact is still stored; `similar` lists them for you to resolve), and a query with different words can miss a fact. `recall <skill>` with no query lists everything.

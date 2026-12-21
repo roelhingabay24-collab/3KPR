@@ -7,6 +7,9 @@
         reads the first tool call and stops the CLI before the skill runs
     python tests/bench.py local [--label v3]
         deterministic: memory retrieval accuracy, deduplication, hook latency, model calls
+    python tests/bench.py dedup [--label v3] [--holdout]
+        deterministic: duplicate / distinct / conflict pairs, learn latency, injected context size;
+        --holdout grades tests/fixtures/dup_pairs_holdout.json, never used to choose thresholds
 
 `startup` and `select` use the CLI's own login and cost tokens; `local` makes no model call.
 """
@@ -129,11 +132,12 @@ def cmd_local(a):
     fixture = json.loads((ROOT / "tests" / "fixtures" / "memory_bench.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as home:
         store = mem.Store(Path(home))
-        added = dup = 0
+        added = dup = flagged = 0
         for e in fixture["entries"]:
             r = store.learn(e["skill"], e["text"], evidence=e.get("evidence"), source="bench")
             added += r["outcome"] == "approve"
             dup += r["outcome"] == "reject"
+            flagged += bool(r.get("possible_duplicates"))
         hits = 0
         for q in fixture["queries"]:
             got = [x["text"] for x in store.recall(q["skill"], q["query"], k=1)]
@@ -151,8 +155,55 @@ def cmd_local(a):
             times.append((time.perf_counter() - t) * 1000)
     record("local", a.label, {
         "retrieval_top1": f"{hits}/{len(fixture['queries'])}",
-        "duplicates_caught": f"{dup}/{expected_dups}", "entries_kept": added,
+        "duplicates_caught": f"{dup}/{expected_dups}", "duplicates_flagged": flagged, "entries_kept": added,
         "hook_ms_median": round(statistics.median(times)), "model_calls": 0})
+
+
+def cmd_dedup(a):
+    """Grade learn() on labelled pairs (tests/fixtures/dup_pairs.json): learn a, then b, in a fresh store.
+    duplicate: caught when b is refused as a duplicate or reported as a possible duplicate.
+    distinct:  refusing b loses a fact (data loss); reporting it is a false alarm the user dismisses.
+    conflict:  caught when b is kept as pending."""
+    sys.path.insert(0, str(ROOT / ".kpr3"))
+    import kpr3_memory as mem  # noqa: E402
+
+    name = "dup_pairs_holdout.json" if a.holdout else "dup_pairs.json"
+    pairs = json.loads((ROOT / "tests" / "fixtures" / name).read_text(encoding="utf-8"))["pairs"]
+    tally = {k: {"n": 0, "refused": 0, "flagged": 0, "pending": 0} for k in ("duplicate", "distinct", "conflict")}
+    rows, times = [], []
+    for p in pairs:
+        with tempfile.TemporaryDirectory() as home:
+            store = mem.Store(Path(home))
+            store.learn("s", p["a"], evidence="bench")
+            t = time.perf_counter()
+            r = store.learn("s", p["b"], evidence="bench")
+            times.append((time.perf_counter() - t) * 1000)
+        refused = r["outcome"] == "reject"
+        flagged = bool(r.get("possible_duplicates"))
+        pending = r["outcome"] == "pending"
+        t_ = tally[p["kind"]]
+        t_["n"] += 1
+        t_["refused"] += refused
+        t_["flagged"] += flagged
+        t_["pending"] += pending
+        rows.append({"kind": p["kind"], "b": p["b"][:60], "outcome": r["outcome"], "flagged": flagged})
+    d, x, c = tally["duplicate"], tally["distinct"], tally["conflict"]
+    # token overhead: memory injected on a skill load for the memory_bench fixture, before vs after is
+    # compared across labels; chars/4 is the usual rough token estimate
+    fixture = json.loads((ROOT / "tests" / "fixtures" / "memory_bench.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as home:
+        store = mem.Store(Path(home))
+        for e in fixture["entries"]:
+            store.learn(e["skill"], e["text"], evidence=e.get("evidence"))
+        injected = sum(len(store.render(s) or "") for s in ("deploy", "ui-styling", "research"))
+    record("dedup", a.label, {
+        "fixture": name, "duplicates_caught": f"{d['refused'] + d['flagged']}/{d['n']}",
+        "duplicates_refused": d["refused"], "duplicates_flagged": d["flagged"],
+        "distinct_refused_data_loss": f"{x['refused']}/{x['n']}",
+        "distinct_flagged_false_alarm": f"{x['flagged']}/{x['n']}",
+        "conflicts_pending": f"{c['pending']}/{c['n']}",
+        "learn_ms_median": round(statistics.median(times), 2),
+        "injected_chars_3_skills": injected, "model_calls": 0, "rows": rows})
 
 
 def main():
@@ -169,8 +220,11 @@ def main():
     s.add_argument("--label", default="")
     s = sub.add_parser("local")
     s.add_argument("--label", default="")
+    s = sub.add_parser("dedup")
+    s.add_argument("--label", default="")
+    s.add_argument("--holdout", action="store_true")
     a = ap.parse_args()
-    {"startup": cmd_startup, "select": cmd_select, "local": cmd_local}[a.cmd](a)
+    {"startup": cmd_startup, "select": cmd_select, "local": cmd_local, "dedup": cmd_dedup}[a.cmd](a)
 
 
 if __name__ == "__main__":

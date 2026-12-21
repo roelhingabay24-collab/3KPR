@@ -90,6 +90,32 @@ class Governance(unittest.TestCase):
         self.s.reject("x", a["id"], "wrong")
         self.assertTrue(self.s.path("x").read_text(encoding="utf-8").startswith(before))
 
+    def test_similar_fact_is_stored_and_flagged_not_refused(self):
+        a = self.s.learn("deploy", "Run database migrations before restarting the API service.", evidence="e")
+        r = self.s.learn("deploy", "Run a database backup before restarting the API service.", evidence="e")
+        self.assertEqual((r["outcome"], r["possible_duplicates"]), ("approve", [a["id"]]))
+        self.assertEqual(len(self.s.active("deploy")), 2)  # a distinct fact sharing words is never lost
+        self.assertIn("possible duplicate", r["note"])
+        pairs = self.s.similar("deploy")
+        self.assertEqual(pairs[0]["ids"], [a["id"], r["id"]])
+
+    def test_unrelated_fact_not_flagged(self):
+        self.s.learn("deploy", "Run database migrations before restarting the API service.", evidence="e")
+        r = self.s.learn("deploy", "The staging cluster autoscales overnight.", evidence="e")
+        self.assertNotIn("possible_duplicates", r)
+        self.assertEqual(self.s.similar("deploy"), [])
+
+    def test_same_terms_opposite_polarity_is_not_a_duplicate(self):
+        self.s.learn("api", "Retry the upload endpoint.", evidence="e")
+        r = self.s.learn("api", "Never retry the upload endpoint.", evidence="e")
+        self.assertEqual(r["outcome"], "pending")
+
+    def test_malformed_json_entry_is_skipped(self):
+        self.s.learn("x", "Fact one.", evidence="e")
+        with self.s.path("x").open("a", encoding="utf-8") as f:
+            f.write('{"op": "add", "id": "x", "text": 5}\n[1, 2]\n')
+        self.assertEqual([e["text"] for e in self.s.active("x")], ["Fact one."])
+
     def test_torn_line_is_ignored(self):
         self.s.learn("x", "Fact one.", evidence="e")
         with self.s.path("x").open("a", encoding="utf-8") as f:
@@ -134,6 +160,10 @@ class Retrieval(unittest.TestCase):
                              env=env, timeout=20)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("refunds", json.loads(out.stdout)[0]["text"])
+        out = subprocess.run([sys.executable, str(CLI), "stats"], capture_output=True, text=True, env=env, timeout=20)
+        self.assertEqual(json.loads(out.stdout)["web"]["possible_duplicates"], 0)
+        out = subprocess.run([sys.executable, str(CLI), "similar"], capture_output=True, text=True, env=env, timeout=20)
+        self.assertEqual((out.returncode, json.loads(out.stdout)), (0, {}))
 
 
 if __name__ == "__main__":
