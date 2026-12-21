@@ -1,0 +1,17 @@
+{
+  "_note": "Design-skill routing set. Each prompt has one clearly best skill (expect) and any acceptable alternates (accept). Measured by tests/bench.py select: the first Skill call Claude makes, stopped before the skill runs.",
+  "cases": [
+    {"id": "motion", "prompt": "Animate this modal so it slides in on open and fades out on close.", "expect": "animate"},
+    {"id": "copy", "prompt": "Write the button labels and error messages for our signup form.", "expect": "taste-copywriting"},
+    {"id": "palette", "prompt": "Pick a color palette and a font pairing for a fintech mobile app.", "expect": "ui-ux-pro-max"},
+    {"id": "shadcn", "prompt": "Add a shadcn/ui dialog with a form to my Next.js app and make it work in dark mode.", "expect": "ui-styling"},
+    {"id": "tokens", "prompt": "Set up design tokens in three layers (primitive, semantic, component) as CSS variables.", "expect": "design-system"},
+    {"id": "logo", "prompt": "Design a logo and an app icon for my bakery.", "expect": "design"},
+    {"id": "banner", "prompt": "Make a LinkedIn banner for our product launch.", "expect": "banner-design"},
+    {"id": "voice", "prompt": "Create a brand voice guide and messaging framework for our startup.", "expect": "brand"},
+    {"id": "landing", "prompt": "Build a distinctive landing page for my portfolio site; it must not look AI-generated.", "expect": "design-taste-frontend", "accept": ["refero-design"]},
+    {"id": "references", "prompt": "Before we redesign our onboarding flow, find how real products design theirs and pick a direction.", "expect": "refero-design"},
+    {"id": "deck", "prompt": "Make an HTML slide deck with charts presenting our Q3 results.", "expect": "slides"},
+    {"id": "module", "prompt": "Design the interface of our payments module two different ways so we can compare.", "expect": "design-an-interface"}
+  ]
+}

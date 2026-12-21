@@ -1,0 +1,28 @@
+{
+  "_note": "Held-out pairs for tests/bench.py dedup --holdout. Written before the detector's thresholds were chosen and never used to choose them; same labels as dup_pairs.json.",
+  "pairs": [
+    {"kind": "duplicate", "a": "The CI cache key must include the lockfile hash.", "b": "Include the lockfile hash in the CI cache key."},
+    {"kind": "duplicate", "a": "Vite exposes only env variables prefixed with VITE_ to client code.", "b": "Only VITE_-prefixed env variables reach client code in Vite."},
+    {"kind": "duplicate", "a": "Next.js server actions need the 'use server' directive.", "b": "Server actions in Next.js require a 'use server' directive."},
+    {"kind": "duplicate", "a": "Playwright tests must await every locator action.", "b": "Every Playwright locator action has to be awaited."},
+    {"kind": "duplicate", "a": "The billing webhook retries failed deliveries for 72 hours.", "b": "Failed billing webhook deliveries are retried for 72 hours."},
+    {"kind": "duplicate", "a": "Images over 2 MB are rejected by the upload endpoint.", "b": "The upload endpoint refuses images larger than 2 MB."},
+    {"kind": "duplicate", "a": "Set NODE_OPTIONS=--max-old-space-size=4096 for the production build.", "b": "The production build needs NODE_OPTIONS=--max-old-space-size=4096."},
+    {"kind": "duplicate", "a": "Python 3.13 removed the cgi module.", "b": "The cgi module is gone as of Python 3.13."},
+    {"kind": "duplicate", "a": "Use UTC timestamps in every log line.", "b": "Log lines carry UTC timestamps."},
+    {"kind": "duplicate", "a": "The feature flag service caches flags for 30 seconds.", "b": "Feature flags stay cached for half a minute."},
+
+    {"kind": "distinct", "a": "The CI cache key must include the lockfile hash.", "b": "The CI cache key must include the Node version."},
+    {"kind": "distinct", "a": "Vite exposes only env variables prefixed with VITE_ to client code.", "b": "Vite reads env variables from .env.local before .env."},
+    {"kind": "distinct", "a": "The billing webhook retries failed deliveries for 72 hours.", "b": "The shipping webhook retries failed deliveries for 24 hours."},
+    {"kind": "distinct", "a": "Images over 2 MB are rejected by the upload endpoint.", "b": "Videos over 200 MB are rejected by the upload endpoint."},
+    {"kind": "distinct", "a": "Python 3.13 removed the cgi module.", "b": "Python 3.12 removed the distutils module."},
+    {"kind": "distinct", "a": "Use UTC timestamps in every log line.", "b": "Use request IDs in every log line."},
+    {"kind": "distinct", "a": "Playwright tests must await every locator action.", "b": "Playwright tests run headless in CI."},
+    {"kind": "distinct", "a": "The feature flag service caches flags for 30 seconds.", "b": "The pricing service caches prices for 30 seconds."},
+
+    {"kind": "conflict", "a": "The upload endpoint accepts HEIC images.", "b": "The upload endpoint does not accept HEIC images."},
+    {"kind": "conflict", "a": "Server actions need the 'use server' directive.", "b": "Server actions don't need the 'use server' directive."},
+    {"kind": "conflict", "a": "Cache the flags for 30 seconds.", "b": "Never cache the flags for 30 seconds."}
+  ]
+}

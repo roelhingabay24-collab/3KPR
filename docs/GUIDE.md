@@ -1,6 +1,6 @@
 # 3KPR user guide
 
-How to try 3KPR, then add it to a project you already have or one you are starting. Everything below runs in Claude Code (CLI or the VS Code extension).
+How to try 3KPR, then add it to a project you already have or one you are starting. Everything below uses Claude Code (CLI or the VS Code extension); Codex, Gemini CLI and OpenCode are covered in [`PLATFORMS.md`](PLATFORMS.md).
 
 **What you install:** one folder, `.claude/skills/3pkr-review/`. The skill needs no other file from this repo. The rest of the repo is its documentation, tests, and the source directive.
 
@@ -90,6 +90,8 @@ Check it worked: `.claude/skills/3pkr-review/SKILL.md` exists in your project (o
 
 Then start a new Claude Code session in the project and check that `/3pkr-review` is listed.
 
+**One-command alternative (any platform, plus optional hooks):** `python "$kpr/scripts/install.py" .` (PowerShell) or `python3 "$KPR/scripts/install.py" .` (macOS/Linux) installs the skill and two hooks for Claude Code. Add `--platform codex,gemini,opencode` or `--platform all` for the other tools, `--check` to verify, `--uninstall` to remove. Details and each platform's support level: [`PLATFORMS.md`](PLATFORMS.md).
+
 To make the review automatic for everyone on the project, paste this into the project's `CLAUDE.md` (create the file if it does not exist):
 
 ```markdown
@@ -157,6 +159,10 @@ Plain sentences work. The invoice rules below are examples; use your own. Name t
 | Undo a review | `git checkout -- <file>`, or copy back from `docs/baselines/` |
 | Update the skill | copy the folder again from the latest 3KPR; see [`CHANGELOG.md`](../CHANGELOG.md) for what changed |
 | Remove it | delete the `3pkr-review` folder and the `CLAUDE.md` snippet |
+| Use it in every project | `python scripts/install.py --scope user --platform all` (from the 3KPR folder) |
+| See what a skill has learned | `python "$HOME/.kpr3/kpr3_memory.py" show <skill>` (PowerShell and bash); add `--all` for history and refused entries |
+| Correct a learned fact | `kpr3_memory.py improve <skill> <id> "<better fact>" --evidence "..."`, or `reject <skill> <id> --reason "..."`; `revert <skill> <seq>` undoes either |
+| Tidy your global skills | `python scripts/global_skills.py plan`, then `apply`; `check` after skill updates |
 
 Claude also runs the review on its own when it edits agent docs; typing the command is only needed when you want a review on demand.
 
@@ -165,3 +171,4 @@ Claude also runs the review on its own when it edits agent docs; typing the comm
 - It reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
 - A rule counts as in force when nothing contradicts it. The review keeps undocumented rules, and checks only the claims it can verify (files, installed tools, package registries, official docs).
 - Between two conflicting approvals, the later date wins regardless of who approved. If authority matters, settle it in `DECISIONS.md`.
+- Skill memory matches facts by shared words, not meaning: a paraphrase with few shared words is not caught as a duplicate, two facts that differ only in a number can be flagged as possible duplicates (the fact is still stored; `similar` lists them for you to resolve), and a query with different words can miss a fact. `recall <skill>` with no query lists everything.
