@@ -39,7 +39,8 @@ class Base(unittest.TestCase):
 
 class Careless(Base):
     def test_simultaneous_saves_are_lost(self):
-        code, out = self.attack("careless", "--only", "together", "--rounds", "3")
+        with mock.patch.dict(os.environ, STORE_PAUSE="1"):  # so the saves overlap on a computer with few cores too
+            code, out = self.attack("careless", "--only", "together", "--rounds", "3")
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL together", out)
 
