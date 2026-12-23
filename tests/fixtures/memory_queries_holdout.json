@@ -1,0 +1,39 @@
+{
+  "_note": "Held-out retrieval queries for tests/bench.py local --holdout. Written 2026-12-22 before recall() was changed and not used to tune it. expect null: nothing stored answers the query, so any result is noise.",
+  "entries": [
+    {"skill": "ops", "text": "The billing webhook retries failed deliveries for 72 hours."},
+    {"skill": "ops", "text": "The CI cache key must include the lockfile hash."},
+    {"skill": "ops", "text": "Images over 2 MB are rejected by the upload endpoint."},
+    {"skill": "ops", "text": "Log lines carry UTC timestamps."},
+    {"skill": "ops", "text": "The feature flag service caches flags for 30 seconds."},
+    {"skill": "ops", "text": "Nightly backups are encrypted with the KMS key of the production account."},
+    {"skill": "ops", "text": "Scheduled jobs run on the worker pool, not on the web servers."},
+    {"skill": "web", "text": "Vite exposes only env variables prefixed with VITE_ to client code."},
+    {"skill": "web", "text": "Playwright tests must await every locator action."},
+    {"skill": "web", "text": "Server actions in Next.js require a 'use server' directive."},
+    {"skill": "web", "text": "Modal focus returns to the trigger button after closing."},
+    {"skill": "web", "text": "Lazy images need explicit width and height to prevent layout shift."},
+    {"skill": "web", "text": "Form validation errors are announced through an aria-live region."},
+    {"skill": "web", "text": "The marketing pages are statically generated; the dashboard renders on the server."}
+  ],
+  "queries": [
+    {"skill": "ops", "query": "how long is a failed webhook delivery retried", "expect": "The billing webhook retries failed deliveries for 72 hours."},
+    {"skill": "ops", "query": "what goes into the caching key for CI", "expect": "The CI cache key must include the lockfile hash."},
+    {"skill": "ops", "query": "maximum image size when uploading", "expect": "Images over 2 MB are rejected by the upload endpoint."},
+    {"skill": "ops", "query": "timezone of a logged timestamp", "expect": "Log lines carry UTC timestamps."},
+    {"skill": "ops", "query": "flag change not visible because of cached values", "expect": "The feature flag service caches flags for 30 seconds."},
+    {"skill": "ops", "query": "encryption of the backup files", "expect": "Nightly backups are encrypted with the KMS key of the production account."},
+    {"skill": "ops", "query": "where does a schedule job execute", "expect": "Scheduled jobs run on the worker pool, not on the web servers."},
+    {"skill": "web", "query": "exposing an environment variable to the client", "expect": "Vite exposes only env variables prefixed with VITE_ to client code."},
+    {"skill": "web", "query": "flaky playwright test missing awaits", "expect": "Playwright tests must await every locator action."},
+    {"skill": "web", "query": "next.js action fails without a directive", "expect": "Server actions in Next.js require a 'use server' directive."},
+    {"skill": "web", "query": "focusing after the modal is closed", "expect": "Modal focus returns to the trigger button after closing."},
+    {"skill": "web", "query": "preventing layout shifting", "expect": "Lazy images need explicit width and height to prevent layout shift."},
+    {"skill": "web", "query": "announcing a validation error to screen readers", "expect": "Form validation errors are announced through an aria-live region."},
+    {"skill": "web", "query": "static generation of marketing", "expect": "The marketing pages are statically generated; the dashboard renders on the server."},
+    {"skill": "ops", "query": "kubernetes ingress annotations", "expect": null},
+    {"skill": "ops", "query": "invoice currency rounding", "expect": null},
+    {"skill": "web", "query": "tailwind dark palette", "expect": null},
+    {"skill": "web", "query": "stripe checkout session", "expect": null}
+  ]
+}

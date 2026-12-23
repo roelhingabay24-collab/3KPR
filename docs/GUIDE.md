@@ -158,17 +158,26 @@ Plain sentences work. The invoice rules below are examples; use your own. Name t
 | Answer a pending question | tell Claude the answer; the next review applies it and clears the entry |
 | Undo a review | `git checkout -- <file>`, or copy back from `docs/baselines/` |
 | Update the skill | copy the folder again from the latest 3KPR; see [`CHANGELOG.md`](../CHANGELOG.md) for what changed |
-| Remove it | delete the `3pkr-review` folder and the `CLAUDE.md` snippet |
+| Remove it | delete the `3pkr-review`, `did-it-stick`, `prove-it-saved` and `every-order` folders and the `CLAUDE.md` snippet |
 | Use it in every project | `python scripts/install.py --scope user --platform all` (from the 3KPR folder) |
 | See what a skill has learned | `python "$HOME/.kpr3/kpr3_memory.py" show <skill>` (PowerShell and bash); add `--all` for history and refused entries |
 | Correct a learned fact | `kpr3_memory.py improve <skill> <id> "<better fact>" --evidence "..."`, or `reject <skill> <id> --reason "..."`; `revert <skill> <seq>` undoes either |
+| Check whether a rule worked | "Did the rule about X stick?" or `/did-it-stick` (Claude Code transcripts only) |
+| Check that saved data is really saved | "Prove that saves are safe in this app" or `/prove-it-saved` (on a test copy) |
+| Find bugs that depend on the order of events | "Check this workflow in every order" or `/every-order` |
+| Settle two facts that contradict | `kpr3_memory.py reject <skill> <id of the wrong one> --reason "..."`, then `confirm` the other |
+| Turn pattern mode on for this session | type exactly `give me the pattern` (needs `install.py ... --pattern on` once); `exit pattern` turns it off |
+| Disable pattern mode | `install.py <project or --scope user> --platform all --pattern off`; or set `KPR3_HOOKS_OFF=pattern` before starting the CLI |
 | Tidy your global skills | `python scripts/global_skills.py plan`, then `apply`; `check` after skill updates |
 
 Claude also runs the review on its own when it edits agent docs; typing the command is only needed when you want a review on demand.
 
 ## Limits to know
 
-- It reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
+- `did-it-stick` sees only the Claude Code history still on your machine, and shows whether a problem dropped after a rule, not that the rule caused it.
+- `prove-it-saved` samples: "0 lost" comes with the highest loss rate the sample still allows. Killing a process is not a power cut, and killing `curl` does not crash a server.
+- `every-order` covers every order up to the size you model (for example two people and one order), not larger sizes or two events inside the same instant.
+- `3pkr-review` reviews Markdown agent docs. Code is out of scope; use your normal tests and code review for that.
 - A rule counts as in force when nothing contradicts it. The review keeps undocumented rules, and checks only the claims it can verify (files, installed tools, package registries, official docs).
 - Between two conflicting approvals, the later date wins regardless of who approved. If authority matters, settle it in `DECISIONS.md`.
 - Skill memory matches facts by shared words, not meaning: a paraphrase with few shared words is not caught as a duplicate, two facts that differ only in a number can be flagged as possible duplicates (the fact is still stored; `similar` lists them for you to resolve), and a query with different words can miss a fact. `recall <skill>` with no query lists everything.

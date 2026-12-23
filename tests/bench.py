@@ -5,8 +5,9 @@
     python tests/bench.py select [--runs 1] [--label v3]
         skill-selection accuracy on tests/fixtures/skill_selection.json (Claude Code):
         reads the first tool call and stops the CLI before the skill runs
-    python tests/bench.py local [--label v3]
-        deterministic: memory retrieval accuracy, deduplication, hook latency, model calls
+    python tests/bench.py local [--label v3] [--holdout]
+        deterministic: memory retrieval accuracy, deduplication, hook latency, model calls;
+        --holdout uses tests/fixtures/memory_queries_holdout.json, never used to tune recall
     python tests/bench.py dedup [--label v3] [--holdout]
         deterministic: duplicate / distinct / conflict pairs, learn latency, injected context size;
         --holdout grades tests/fixtures/dup_pairs_holdout.json, never used to choose thresholds
@@ -129,7 +130,8 @@ def cmd_local(a):
     sys.path.insert(0, str(ROOT / ".kpr3"))
     import kpr3_memory as mem  # noqa: E402
 
-    fixture = json.loads((ROOT / "tests" / "fixtures" / "memory_bench.json").read_text(encoding="utf-8"))
+    name = "memory_queries_holdout.json" if a.holdout else "memory_bench.json"
+    fixture = json.loads((ROOT / "tests" / "fixtures" / name).read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as home:
         store = mem.Store(Path(home))
         added = dup = flagged = 0
@@ -138,10 +140,12 @@ def cmd_local(a):
             added += r["outcome"] == "approve"
             dup += r["outcome"] == "reject"
             flagged += bool(r.get("possible_duplicates"))
-        hits = 0
+        hits = noise = 0
         for q in fixture["queries"]:
             got = [x["text"] for x in store.recall(q["skill"], q["query"], k=1)]
             hits += bool(got) and got[0] == q["expect"]
+            noise += bool(got) and q["expect"] is None  # nothing stored answers this query
+        answerable = sum(q["expect"] is not None for q in fixture["queries"])
         expected_dups = sum(1 for e in fixture["entries"] if e.get("duplicate"))
         # hook latency: skill-load with an injected memory, 15 runs, median
         hook = ROOT / ".kpr3" / "kpr3_hooks.py"
@@ -154,7 +158,8 @@ def cmd_local(a):
                                                                 "KPR3_HOOKS_STATE": home})
             times.append((time.perf_counter() - t) * 1000)
     record("local", a.label, {
-        "retrieval_top1": f"{hits}/{len(fixture['queries'])}",
+        "fixture": name, "retrieval_top1": f"{hits}/{answerable}",
+        "retrieval_noise": f"{noise}/{len(fixture['queries']) - answerable}",
         "duplicates_caught": f"{dup}/{expected_dups}", "duplicates_flagged": flagged, "entries_kept": added,
         "hook_ms_median": round(statistics.median(times)), "model_calls": 0})
 
@@ -220,6 +225,7 @@ def main():
     s.add_argument("--label", default="")
     s = sub.add_parser("local")
     s.add_argument("--label", default="")
+    s.add_argument("--holdout", action="store_true")
     s = sub.add_parser("dedup")
     s.add_argument("--label", default="")
     s.add_argument("--holdout", action="store_true")
