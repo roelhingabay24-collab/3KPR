@@ -22,7 +22,9 @@ Rules (deterministic, no model call):
     it with improve / reject; nothing is merged or dropped automatically. A near-match with opposite
     polarity (not/never/avoid...) is a conflict: stored as pending, the existing entry is untouched.
   - Improve and confirm need evidence; reject needs a reason; confirmed entries are never replaced
-    silently. Text that looks like a secret, or longer than MAX_CHARS, is refused.
+    silently. Text, evidence or a reason that looks like a secret, or a fact longer than MAX_CHARS,
+    is refused. A pending conflict is settled by rejecting one side, never by confirming both.
+  - Each change runs under a per-skill file lock, so parallel sessions never lose or reuse an id.
 Standard library only.
 """
 
@@ -32,6 +34,8 @@ import os
 import re
 import sys
 import time
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 MAX_CHARS = 300
@@ -46,7 +50,44 @@ STOP = {"a", "an", "the", "is", "are", "be", "to", "of", "in", "on", "for", "and
         "you", "your", "we", "our", "i", "my", "they", "their"}
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,}"
-                    r"|\b[A-Za-z0-9+/]{40,}={0,2}\b)", re.I)
+                    r")", re.I)
+LONG_TOKEN = re.compile(r"[A-Za-z0-9+/]{40,}")
+GIT_SHA = re.compile(r"[0-9a-f]{40}")
+LOCK_WAIT = 5.0     # seconds to wait for another writer before giving up
+
+
+def is_secret(*texts):
+    """A known key format, or a long random-looking token. File paths (few digits) and full git
+    commit hashes (exactly 40 hex characters) are ordinary evidence, not secrets."""
+    for text in texts:
+        text = str(text or "")
+        if SECRET.search(text):
+            return True
+        for tok in LONG_TOKEN.findall(text):
+            if sum(c.isdigit() for c in tok) >= 3 and not GIT_SHA.fullmatch(tok):
+                return True
+    return False
+
+
+def _os_lock(f):
+    """Try once to lock an open file; OSError if another process holds it. The OS releases the lock
+    when the process ends, so a crash never leaves a stale lock behind."""
+    if os.name == "nt":
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def locked(method):
+    """Run a change (read the state, decide, append) as one step per skill."""
+    @wraps(method)
+    def run(self, skill, *args, **kwargs):
+        with self.lock(skill):
+            return method(self, skill, *args, **kwargs)
+    return run
 
 
 def home():
@@ -117,10 +158,38 @@ class Store:
     def __init__(self, root=None):
         self.root = Path(root) if root else home()
         self.dir = self.root / "memory"
+        self._held = set()
 
     # --------------------------------------------------------------- log I/O
     def path(self, skill):
         return self.dir / f"{skill_key(skill)}.jsonl"
+
+    @contextmanager
+    def lock(self, skill):
+        key = skill_key(skill)
+        if key in self._held:  # learn() may call confirm()
+            yield
+            return
+        self.dir.mkdir(parents=True, exist_ok=True)
+        with (self.dir / f"{key}.lock").open("a+b") as f:
+            deadline = time.monotonic() + LOCK_WAIT
+            while True:
+                try:
+                    _os_lock(f)
+                    break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError(f"memory for '{key}' is busy; nothing was written, try again")
+                    time.sleep(0.02)
+            self._held.add(key)
+            try:
+                yield
+            finally:
+                self._held.discard(key)
+                if os.name == "nt":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
     def events(self, skill):
         p = self.path(skill)
@@ -145,8 +214,10 @@ class Store:
         evs = self.events(skill)
         ev = {"seq": (max((e.get("seq", 0) for e in evs), default=0) + 1),
               "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **ev}
-        with self.path(skill).open("a", encoding="utf-8") as f:
-            f.write(json.dumps(ev, ensure_ascii=False) + "\n")  # one write per event
+        p = self.path(skill)
+        torn = p.exists() and p.stat().st_size and not p.read_bytes().endswith(b"\n")
+        with p.open("a", encoding="utf-8") as f:  # after a torn line, start a new one or this event is lost too
+            f.write(("\n" if torn else "") + json.dumps(ev, ensure_ascii=False) + "\n")  # one write per event
         return ev
 
     # ------------------------------------------------------------------ state
@@ -189,12 +260,24 @@ class Store:
         self._append(skill, {"op": "refused", "text": text, "reason": reason, **extra})
         return {"outcome": "reject", "reason": reason, **extra}
 
+    def _open_conflict(self, entries, x):
+        """The active entry a pending one contradicts (following improvements), or None."""
+        c = entries.get(x.get("conflicts")) if x["status"] == "pending" else None
+        while c and not c["active"]:
+            c = entries.get(c.get("superseded_by"))
+        return c
+
+    def _conflict_refusal(self, x, c):
+        return {"outcome": "reject", "conflicts": c["id"],
+                "reason": f"[{x['id']}] contradicts [{c['id']}], which is still active; reject the wrong one first"}
+
+    @locked
     def learn(self, skill, text, evidence=None, source=None, status=None):
         text = " ".join(str(text).split())
         evidence = " ".join(str(evidence).split()) if evidence else None
         if not text:
             return {"outcome": "reject", "reason": "empty fact"}
-        if SECRET.search(text) or (evidence and SECRET.search(evidence)):
+        if is_secret(text, evidence, source):
             return {"outcome": "reject", "reason": "looks like a secret; not stored"}  # never logged
         if len(text) > MAX_CHARS:
             return self._refuse(skill, text[:MAX_CHARS], f"longer than {MAX_CHARS} characters; state one fact")
@@ -231,6 +314,7 @@ class Store:
             out["note"] = "no evidence: stored as assumption"
         return out
 
+    @locked
     def confirm(self, skill, id_, evidence):
         entries, _ = self.state(skill)
         x = entries.get(str(id_))
@@ -238,26 +322,38 @@ class Store:
             return {"outcome": "reject", "reason": f"no active entry [{id_}]"}
         if not evidence:
             return self._refuse(skill, x["text"], "confirm needs evidence", target=x["id"])
+        if is_secret(evidence):
+            return {"outcome": "reject", "reason": "looks like a secret; not stored"}
+        if c := self._open_conflict(entries, x):
+            return self._conflict_refusal(x, c)
         self._append(skill, {"op": "confirm", "id": x["id"], "evidence": " ".join(str(evidence).split())})
         return {"outcome": "improve", "id": x["id"], "status": "confirmed"}
 
+    @locked
     def improve(self, skill, id_, text, evidence):
         entries, _ = self.state(skill)
         x = entries.get(str(id_))
         text = " ".join(str(text).split())
         if not x or not x["active"]:
             return {"outcome": "reject", "reason": f"no active entry [{id_}]"}
+        if is_secret(text, evidence):
+            return {"outcome": "reject", "reason": "looks like a secret; not stored"}
         if not evidence:
             return self._refuse(skill, text, "improve needs evidence that the new form is better", target=x["id"])
-        if SECRET.search(text) or SECRET.search(evidence):
-            return {"outcome": "reject", "reason": "looks like a secret; not stored"}
+        if c := self._open_conflict(entries, x):
+            return self._conflict_refusal(x, c)
         if len(text) > MAX_CHARS:
             return self._refuse(skill, text[:MAX_CHARS], f"longer than {MAX_CHARS} characters", target=x["id"])
+        for y in entries.values():
+            if y["active"] and y["id"] != x["id"] and same_fact(text, y["text"]):
+                return self._refuse(skill, text, f"duplicate of [{y['id']}]; reject [{x['id']}] instead",
+                                    target=x["id"], duplicate_of=y["id"])
         ev = self._append(skill, {"op": "improve", "id": self._next_id(skill), "supersedes": x["id"],
                                   "text": text, "status": "confirmed",
                                   "evidence": " ".join(str(evidence).split())})
         return {"outcome": "improve", "id": ev["id"], "supersedes": x["id"]}
 
+    @locked
     def reject(self, skill, id_, reason):
         entries, _ = self.state(skill)
         x = entries.get(str(id_))
@@ -265,9 +361,12 @@ class Store:
             return {"outcome": "reject", "reason": f"no active entry [{id_}]"}
         if not reason:
             return {"outcome": "reject", "reason": "reject needs a reason"}
+        if is_secret(reason):
+            return {"outcome": "reject", "reason": "looks like a secret; nothing was changed"}
         self._append(skill, {"op": "reject", "id": x["id"], "reason": " ".join(str(reason).split())})
         return {"outcome": "reject", "id": x["id"]}
 
+    @locked
     def revert(self, skill, seq):
         evs = {e.get("seq"): e for e in self.events(skill)}
         if int(seq) not in evs or evs[int(seq)].get("op") in ("revert", "refused"):
@@ -342,6 +441,8 @@ def cli_hint(skill=None):
 
 def main(argv):
     import argparse
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # facts may hold any character; the Windows default is cp1252
     ap = argparse.ArgumentParser(prog="kpr3_memory")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("learn"); p.add_argument("skill"); p.add_argument("text")
@@ -389,4 +490,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except TimeoutError as e:  # another session held the lock for LOCK_WAIT seconds
+        sys.exit(f"error: {e}")

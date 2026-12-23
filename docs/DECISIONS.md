@@ -10,14 +10,24 @@ Open questions and retired decisions. Confirmed decisions live in the operationa
 
 - 2026-12-21 — Possible-duplicate false alarms in skill memory: the holdout flags 6/8 distinct facts, each differing from its pair in a number or its subject (2 MB / 200 MB, 72 h / 24 h, image / video); the dev set shows the same pattern (250 / 100, Tailwind 4 / 3). Candidate rule: different numbers mean different facts. Not applied: the holdout has been seen, so a rule chosen now needs new held-out pairs to measure it. A false alarm only adds a note; nothing is lost. (source: `docs/V3.md` §4, `tests/results/bench.jsonl` label v3.1)
 
+- 2026-12-22 — Remind the agent at the end of a session to record what a skill taught it? Not adopted: since skill memory shipped, 6 real sessions loaded a skill and 3 recorded something, which is too little history to call it a problem. Measure again with `did-it-stick` after more use. (source: `docs/V3_2.md` §5)
+
+- 2026-12-23 — Finish `drafts/fast-render`? About 6 times faster on one real film with quality held on a short section; parked at the user's request. (source: `drafts/fast-render/README.md`)
+
 ## Superseded
 
 - 2026-12-20 — Pending: "Global skill set (outside this repo; needs your approval, nothing was changed)" → resolved by the user's approval of all three findings with backups (2026-12-20): the `reverse-engineer-anything` copy in `~/.claude/skills` moved out (Claude loads the plugin's newer v49), the design-skill descriptions rewritten to disjoint jobs, the last real mirror copy replaced by a link. Done with `scripts/global_skills.py`, backups in `~/.kpr3/backups/`. (approved 2026-12-20 by the user; source: commit 2f8a177 `docs/DECISIONS.md`:9)
 
 - 2026-12-20 — Skill: "a rule nothing contradicts is in force, unless its stated reason is a disproved claim" → replaced by "…unless its stated reason, or the means it names (a package, tool, or service), is a disproved claim; then it is Pending" (approved 2026-12-20 by the user, answering the answer-key-vs-skill question; source: commit ace3be5 `.claude/skills/3pkr-review/SKILL.md`:16)
+- 2026-12-20 — Formal methods "rejected for now: no measured weakness they would fix" → replaced for model checking and Lean by the `every-order` skill, asked for by the user on 2026-12-23. The other tools on that line stay rejected. (source: `docs/V3_3.md`)
 - 2026-12-20 — Promptfoo as the next eval trial (V2_REVIEW §3, "Experimental") → replaced by rejection (see Rejected) (approved with conditions 2026-12-20 by the user; source: baselines/2026-12-20-V2_REVIEW.md:42)
 
 ## Rejected
+
+- 2026-12-23 — Quantum computing in a skill — rejected: nothing in these skills runs on quantum hardware, and a simulator on a laptop is slower than ordinary code for the same job. Revisit if a user has a problem and hardware where it is measured to win. (source: `docs/V3_3.md` §4)
+
+- 2026-12-22 — Fuzzy (trigram) matching in memory `recall` — rejected: held-out queries already score 13/14 with 0/4 false hits, so there is almost nothing to gain and noise to lose. The 9/12 on the older fixture mostly counts a flagged restatement as a miss. (source: `docs/V3_2.md` §2)
+- 2026-12-22 — A skill that mines transcripts for repeated corrections, or turns rules into hooks — rejected as a new skill: several exist (`self-review`, `autoskill`, `rule2hook`). `did-it-stick` covers the step after them. (source: `docs/V3_2.md` §4)
 
 - 2026-12-21 — "`~/.agents/skills` mirrors 31 of `~/.claude/skills`" — 29 of the 31 were already junctions into `~/.agents/skills` (made by the `skills` CLI); only `ui-ux-pro-max` and `reverse-engineer-anything` were real copies. The audit compared the same files through two paths; `skill_audit.py` now counts a linked folder once. (source: commit 2f8a177 `docs/DECISIONS.md`:9)
 - 2026-12-21 — "OpenCode sees two identical copies of a skill in `.claude/skills` and `.agents/skills`" — OpenCode selects skills by ID and "the source registered later supplies the skill that OpenCode loads" (`.agents` after `.claude`): one copy is loaded. (source: commit 2f8a177 `docs/PLATFORMS.md`:38; opencode.ai/docs/skills)

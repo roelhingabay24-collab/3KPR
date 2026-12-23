@@ -29,6 +29,7 @@ Skill routing is each platform's own: all four pick a skill from its `descriptio
 | Skill-load hook (memory) | PASS (live: memory shown on `Skill` load; a user correction recorded through `kpr3_memory.py`). Typed `/skill` via `UserPromptExpansion`: MOCKED | not hooked by design (session-start lists skills with memory): MOCKED | MOCKED (`activate_skill`, arg `name`, from the installed CLI's source) | MOCKED (`skill` tool, arg `id`, from docs) |
 | User-scope install, config preservation, no duplicates, uninstall | PASS (live on this machine + unit tests) | PASS (written; trust pending) | PASS (written) | skipped: not installed |
 | Failure recovery (bad stdin, missing target) | PASS | PASS (unit) | PASS (unit) | PASS (unit) |
+| Pattern mode (prompt hook) | PASS (live, below) | MOCKED (`UserPromptSubmit` found in the installed 0.171.0 binary; payload field `prompt` assumed); live run blocked by credits and hook trust | MOCKED (`BeforeAgent`, input `prompt`, output `hookSpecificOutput.additionalContext`, from the installed 0.72.0 bundle) | not supported: V1 plugins have no documented way to add context to a user prompt |
 | Token overhead | measured, below | measured V2 (session start 21,202 input tokens) | UNVERIFIED | UNVERIFIED |
 | Prompt caching | automatic; ~95% cache reads per eval run | automatic; `cached_input_tokens` reported | not available with Google-account login (docs) | provider-dependent; UNVERIFIED |
 
@@ -48,10 +49,11 @@ Skill routing is each platform's own: all four pick a skill from its `descriptio
 | skill.loaded | `PostToolUse` `Skill` (`tool_input.skill`); `UserPromptExpansion` (`command_name`) for typed `/skill` | none: Codex reads `SKILL.md` with its shell tool; hooking every shell command would cost ~400 ms each | `AfterTool` `activate_skill` (`tool_input.name`) | `tool.execute.after` `skill` (`args.id`) |
 | knowledge.learned | agent runs `kpr3_memory.py learn` when a run proves a fact (prompted by the skill-load line) | same | same | same |
 | request.received, intent.detected, skill.selected | native skill routing; no hook (a per-prompt hook would add tokens to every turn) | same | same | same |
+| prompt.submitted (pattern mode, opt-in) | `UserPromptSubmit` (`prompt`) | `UserPromptSubmit` (`prompt`) | `BeforeAgent` (`prompt`) | none |
 | validation.required, regression.detected | scripts: `tests/run_eval.py`, `tests/bench.py`, unit tests, CI | same | same | same |
 | task.completed | skill: `3pkr-review` writes `DECISIONS.md`; `AGENTS.md` requires a `CHANGELOG.md` entry | same | same | same |
 
-Each hook: stdlib Python, no network, no model call, 10 s timeout, never blocks; each message at most once per session (an atomic marker file, so a user-scope and a project-scope copy never both speak); off switch `KPR3_HOOKS_OFF=all|session-start|post-edit|skill-load|claude|codex|gemini|opencode`. Gemini's timeout is in milliseconds (10000), the others' in seconds.
+Each hook: stdlib Python, no network, no model call, 10 s timeout, never blocks; each message at most once per session (an atomic marker file, so a user-scope and a project-scope copy never both speak); off switch `KPR3_HOOKS_OFF=all|session-start|post-edit|skill-load|pattern|claude|codex|gemini|opencode`. Gemini's timeout is in milliseconds (10000), the others' in seconds.
 
 ## Install, check, upgrade, remove
 
@@ -69,6 +71,19 @@ A personal skill wins over a project skill of the same name in Claude Code ("per
 
 **Python interpreter:** the installer writes the first name that really runs Python 3: `python`, then `py -3`, then `python3` on Windows (skipping the Microsoft Store stub); `python3`, then `python` on macOS/Linux. Codex configs carry both (`command: python3 …`, `commandWindows: python …`). Windows: PASS (this machine). Linux and macOS: UNVERIFIED locally; `.github/workflows/tests.yml` runs the tests on all three once pushed.
 
+**`-S` in the Claude Code hook command** skips Python's site-packages, which the hooks never import; it is about half of Python's start-up on Windows. Codex and Gemini commands are unchanged, because Codex asks the user to trust a hook again when its command changes.
+
+## Pattern mode
+
+An optional session mode, turned on by a prompt hook that `install.py ... --pattern on` adds (`--pattern off` removes it; a re-install without the flag keeps the current setting; `--check` accepts either).
+
+- **On:** your whole message is `give me the pattern` (case, spacing and one trailing `.`/`!` ignored). The hook marks the session and adds the reply `How may i help you sir?` plus the mode's rules: state the goal and success test first (one short question if the target is ambiguous); show 2-3 cheap options before building anything that depends on the user's taste; plan, execute and verify each step with evidence; root cause before fixes and preserve behaviour; deterministic checks before model judgement; load only the context a step needs; effort matched to stakes, no repeated failed runs; save confirmed lessons; report what is verified and what is not; no change to permissions.
+- **No false positives by construction:** anything else (the phrase inside a sentence, a quote, a code block, a heading, a file the agent reads) never matches. Mid-mode prompts get no added text.
+- **Off:** your whole message is `exit pattern`, or the session ends (state is keyed by session id; old markers are pruned after 7 days). After a compaction, Claude Code and Codex get the rules again at session start (unit-tested with a mocked `compact` payload, not observed live).
+- **Why a hook and not a skill or instruction line:** a deterministic exact match, zero tokens until it fires, and no rule text in every session's context. No new skill, no new dependency.
+
+Measured live on Claude Code 2.1.347 (`claude -p`, `--setting-sources project,local`, a scratch project installed with `--pattern on`): `give me the pattern` → `How may i help you sir?` (1 turn, no tool); next prompt answered "I'm in 3KPR pattern mode…"; `exit pattern` → off, and the following "Is pattern mode on now?" → "No."; a prompt quoting the phrase inside a sentence → normal reply. Context: activation turn 45,952 vs 45,604 tokens for a plain prompt (~350 tokens, once, with the first rules; the current rules are ~400 tokens, estimated from their length, not re-measured); a non-matching prompt gets no hook text (its +18 tokens over the plain prompt is its own longer text). Hook runtime on every prompt while installed: see Measured costs below. Not tested: whether the rules measurably change task outcomes.
+
 ## Measured costs (this machine)
 
 | Measure | Value | How |
@@ -76,7 +91,7 @@ A personal skill wins over a project skill of the same name in Claude Code ("per
 | Claude Code context before your first word, empty folder | V2 63,297 → V3 63,304 tokens | `tests/bench.py startup`, 2 runs each, identical |
 | Same, this repo (plugins off for this project) | V2 55,589 → V3 55,580 | `tests/bench.py startup --cwd .` |
 | 3KPR hook context | ~25 tokens at session start (only with pending decisions); ~45 per agent doc, once per session; skill load ~60 tokens plus the skill's memory (capped at 1,200 characters), once per skill per session | measured output length |
-| 3KPR hook runtime | median 399-409 ms (V2: 365-383 ms), mostly Python start-up | 20 alternating runs each, same machine |
+| 3KPR hook runtime, Claude Code | prompt or code edit (nothing to say): 248-251 → 86-89 ms; skill load: 250 → 197 ms (V3.1 → V3.2). Bare `python -c pass` on the same machine: 149-171 ms | median of 12 runs each, 2026-12-22. Codex and Gemini CLI keep the old command (no `-S`): 158-159 ms, 231 ms |
 | One review run (fixture) | ~97 s, ~0.94 M input tokens over 21 turns, ~95% cache reads (V3, isolated); V2 1.0-1.5 M over 23-28 turns with user settings | `tests/run_eval.py` |
 
 Sources: code.claude.com/docs/en/hooks, /skills, /headless, /agent-sdk/overview · learn.chatgpt.com/docs/hooks, /build-skills, /agent-configuration/agents-md, /non-interactive-mode (formerly developers.openai.com/codex) · geminicli.com/docs/hooks/reference, /cli/skills, /cli/gemini-md, /cli/trusted-folders, /cli/token-caching; Gemini CLI 0.72.0 bundle (`activate_skill`, `SKILL_PARAM_NAME = "name"`) · opencode.ai/docs/en/plugins, /skills, /config, /en/rules (V1), opencode.ai/docs/build/plugins/migrate-v1 (V2).

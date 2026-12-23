@@ -4,6 +4,42 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added (V3.3, `docs/V3_3.md`)
+
+- `prove-it-saved` skill: attacks a test copy of an app (simultaneous saves, killed saves, difficult text, a damaged file) and compares acknowledged saves with what a read finds. `tests/test_prove.py`, `tests/run_prove_eval.py`.
+- `every-order` skill: explores every order of events in a small Python model, reports the shortest order that breaks a rule, then replays every step and every forbidden event on the real code. `LEAN.md` covers proofs for calculations. `tests/test_orders.py`, `tests/run_orders_eval.py`.
+
+### Fixed (V3.3, found by testing before release)
+
+- `prove-it-saved`: kills are timed from the save just before them. With one measurement at the start, a computer that slowed down got every kill before the write began, and the attack passed without testing anything. Regression test `KillTiming`.
+- `every-order`: a fix must keep existing calls working; a rule that cannot be kept that way is reported and asked about. Normal case after the change: 3 of 3.
+- `every-order/LEAN.md`: the example is now checked with Lean 4.37.1.
+
+### Added (V3.2, `docs/V3_2.md`)
+
+- `did-it-stick` skill: measures whether a rule, memory or hook stopped its problem, from Claude Code transcripts before and after it was added (Fisher's exact test per session; no model call, read-only). Installed next to `3pkr-review` by `install.py`. `tests/test_stick.py`, and `tests/run_stick_eval.py` (5 live cases and a no-skill control).
+- `tests/run_unit.py`: every unit test, one process per class, in parallel: 107 → 22 s for 68 → 85 tests.
+- `tests/bench.py local --holdout`, with held-out retrieval queries written before measuring.
+
+### Fixed (V3.2: skill memory; each reproduced first, each with a regression test)
+
+- Parallel sessions could write the same id, and one fact was lost (21 of 80 in a stress test). Each change now runs under a per-skill file lock.
+- A fact recorded after a torn log line was lost although `learn` answered "approve".
+- `confirm`, `improve` without evidence and `reject` wrote secrets to the log. All commands check now.
+- File paths and full git commit hashes were refused as secrets.
+- Confirming a pending conflict left two contradicting facts both confirmed. The wrong one must be rejected first.
+- `improve` could create an exact duplicate.
+- On Windows, `recall`/`show` crashed on characters outside cp1252 (such as an arrow), and hook input with non-ASCII paths was misread.
+
+### Changed (V3.2)
+
+- Hooks skip calls that need no answer before loading any module, and Claude Code runs them with `python -S`: 248 → 86 ms per prompt and per code edit. Re-run `install.py` to get it.
+
+### Added (pattern mode)
+
+- Pattern-mode rules rewritten as a working loop: goal and success test first, one short question when the target is ambiguous, 2-3 cheap options before building anything that depends on the user's taste, plan-execute-verify with evidence, deterministic checks before model judgement, lean context, effort matched to stakes, saved lessons, and an honest report. ~400 tokens once per activation (estimated from length, was ~350 measured); still 0 per other prompt. 1 new test (68 unit tests in all).
+- Optional pattern mode: `install.py ... --pattern on|off` adds a prompt hook (`kpr3_hooks.py pattern`; Claude Code and Codex `UserPromptSubmit`, Gemini CLI `BeforeAgent`; not OpenCode). A message that is exactly `give me the pattern` turns it on for the session (reply `How may i help you sir?` plus the mode's rules); `exit pattern` or the session's end turns it off; rules are re-added after compaction. Off switch `KPR3_HOOKS_OFF=pattern`. 7 new tests (67 unit tests in all). Live on Claude Code: activation, mid-mode, exit and a quoted false positive PASS; ~350 tokens once per activation, 0 added per other prompt, hook median 227 ms per prompt while installed. Codex and Gemini: MOCKED. See `docs/PLATFORMS.md#pattern-mode`.
+
 ### Added (V3: skills memory and knowledge governance, `docs/V3.md`)
 
 - Skill memory: `.kpr3/kpr3_memory.py`, one append-only log per skill in `~/.kpr3/memory/`, shared by all platforms. Facts with evidence are confirmed, without evidence assumptions; duplicates and secrets are refused, contradictions become pending, improvements need evidence and keep history, `revert` rolls back. No model calls.

@@ -4,10 +4,12 @@
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,6 +124,66 @@ class Governance(unittest.TestCase):
             f.write('{"op": "add", "id": "9", "te')
         self.assertEqual(len(self.s.active("x")), 1)
 
+    def test_learning_after_a_torn_line_is_not_lost(self):
+        self.s.learn("x", "Fact one.", evidence="e")
+        with self.s.path("x").open("a", encoding="utf-8") as f:
+            f.write('{"op": "add", "id": "9", "te')
+        self.s.learn("x", "Second lesson matters.", evidence="e")
+        self.assertEqual([e["text"] for e in self.s.active("x")], ["Fact one.", "Second lesson matters."])
+
+    def test_parallel_sessions_lose_nothing(self):
+        env = {**os.environ, "KPR3_HOME": self.tmp.name}
+        names = "alpha bravo carbon delta echo foxtrot golf hotel".split()
+        procs = [subprocess.Popen([sys.executable, str(CLI), "learn", "x", f"Service {n} has its own port.",
+                                   "--evidence", "e"], env=env, stdout=subprocess.DEVNULL) for n in names]
+        self.assertEqual([p.wait(timeout=60) for p in procs], [0] * len(names))
+        self.assertEqual(len(self.s.active("x")), len(names))
+        self.assertEqual(sorted(e["seq"] for e in self.s.events("x")), list(range(1, len(names) + 1)))
+
+    def test_busy_store_reports_instead_of_writing(self):
+        other = mem.Store(Path(self.tmp.name))
+        with mock.patch.object(mem, "LOCK_WAIT", 0.1), other.lock("x"):
+            with self.assertRaises(TimeoutError):
+                self.s.learn("x", "Fact one.", evidence="e")
+        self.assertEqual(self.s.events("x"), [])
+        self.assertEqual(self.s.learn("x", "Fact one.", evidence="e")["outcome"], "approve")  # lock released
+
+    def test_no_command_stores_a_secret(self):
+        secret = "to" + "ken=abcdef123456"
+        a = self.s.learn("x", "Upload needs a header.")
+        for r in (self.s.confirm("x", a["id"], "ran with " + secret),
+                  self.s.improve("x", a["id"], "Upload with " + secret, ""),
+                  self.s.improve("x", a["id"], "Upload needs two headers.", "ran with " + secret),
+                  self.s.reject("x", a["id"], "wrong " + secret)):
+            self.assertIn("secret", r["reason"])
+        self.assertNotIn(secret, self.s.path("x").read_text(encoding="utf-8"))
+        self.assertEqual(len(self.s.active("x")), 1)
+        self.assertTrue(mem.is_secret("key " + "aB3dE5fG7h" * 4))  # long random token
+        self.assertTrue(mem.is_secret("key " + "0a1b2c3d" * 8))    # 64 hex characters
+
+    def test_paths_and_commit_hashes_are_not_secrets(self):
+        for text in ("The chart lives in src/components/dashboard/widgets/charts/LineChart and needs a ref.",
+                     "Fixed upstream in commit " + "2db1c48a9f" * 4 + "."):
+            self.assertEqual(self.s.learn("x", text, evidence="e")["outcome"], "approve")
+
+    def test_conflict_is_settled_by_rejecting_one_side(self):
+        a = self.s.learn("api", "Retry the upload endpoint on 429.", evidence="docs")
+        p = self.s.learn("api", "Never retry the upload endpoint on 429.", evidence="incident 12")
+        b = self.s.improve("api", a["id"], "Retry the upload endpoint on 429 and 503.", evidence="docs")
+        for r in (self.s.confirm("api", p["id"], "incident 12"),
+                  self.s.improve("api", p["id"], "Never retry uploads.", "incident 12")):
+            self.assertEqual((r["outcome"], r["conflicts"]), ("reject", b["id"]))  # follows the improvement
+        self.s.reject("api", b["id"], "incident 12 disproved it")
+        self.assertEqual(self.s.confirm("api", p["id"], "incident 12")["status"], "confirmed")
+        self.assertEqual([x["id"] for x in self.s.active("api")], [p["id"]])
+
+    def test_improve_cannot_create_a_duplicate(self):
+        a = self.s.learn("x", "Run eslint before commit.", evidence="e")
+        b = self.s.learn("x", "Lint everything first.", evidence="e")
+        r = self.s.improve("x", b["id"], "Run eslint before commit.", evidence="e")
+        self.assertEqual((r["outcome"], r["duplicate_of"]), ("reject", a["id"]))
+        self.assertEqual(len(self.s.active("x")), 2)
+
 
 class Retrieval(unittest.TestCase):
     def setUp(self):
@@ -155,11 +217,14 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(mem.skill_key("rea:reverse-engineer-anything"), "reverse-engineer-anything")
 
     def test_cli_roundtrip(self):
-        env = {**__import__("os").environ, "KPR3_HOME": self.tmp.name}
+        env = {**os.environ, "KPR3_HOME": self.tmp.name}
         out = subprocess.run([sys.executable, str(CLI), "recall", "web", "refund"], capture_output=True, text=True,
                              env=env, timeout=20)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("refunds", json.loads(out.stdout)[0]["text"])
+        self.s.learn("web", "Order: lint \u2192 test \u2192 ship.", evidence="e")
+        out = subprocess.run([sys.executable, str(CLI), "recall", "web", "lint"], capture_output=True, env=env, timeout=20)
+        self.assertIn("lint \u2192 test", json.loads(out.stdout.decode("utf-8"))[0]["text"])  # not cp1252
         out = subprocess.run([sys.executable, str(CLI), "stats"], capture_output=True, text=True, env=env, timeout=20)
         self.assertEqual(json.loads(out.stdout)["web"]["possible_duplicates"], 0)
         out = subprocess.run([sys.executable, str(CLI), "similar"], capture_output=True, text=True, env=env, timeout=20)

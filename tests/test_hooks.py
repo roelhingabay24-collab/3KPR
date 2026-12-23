@@ -56,6 +56,15 @@ class CoreAndAdapters(unittest.TestCase):
         return run_hook("post-edit", "claude", {"session_id": sid or self.sid, "tool_name": "Edit",
                         "tool_input": {"file_path": str(self.root / rel)}}, {"CLAUDE_PROJECT_DIR": str(self.root)})
 
+    def test_quick_exit_never_hides_a_real_trigger(self):
+        """The raw-bytes shortcut may only skip calls the full checks would also ignore."""
+        (self.root / "docs" / "caf\u00e9").mkdir()
+        for name in ("AGENTS.md", "docs/NOTES.MD", "docs/caf\u00e9/plan.md"):
+            self.assertIn("3pkr-review", self.claude_edit(name)[1], name)
+        self.assertEqual(self.claude_edit("src/app.py"), (0, ""))
+        self.assertIn("How may i help", run_hook("pattern", "claude", {"session_id": self.sid,
+                                                 "prompt": " Give me  the PATTERN! "})[1])
+
     # core behaviour, through the claude adapter
     def test_session_start_counts_pending(self):
         (self.root / "docs" / "DECISIONS.md").write_text("## Pending\n\n- a\n- b\n\n## Rejected\n\n- c\n", encoding="utf-8")
@@ -247,6 +256,10 @@ class Installer(unittest.TestCase):
         self.assertEqual(len(self.j(".codex/hooks.json")["hooks"]["PostToolUse"]), 1)
         self.assertEqual(len(self.j(".claude/settings.json")["hooks"]["PostToolUse"]), 2)  # post-edit + skill-load
         self.assertIn("UserPromptExpansion", self.j(".claude/settings.json")["hooks"])
+        for d in (".claude", ".agents"):
+            self.assertTrue((self.p / d / "skills" / "did-it-stick" / "scripts" / "stick.py").exists(), d)
+            self.assertTrue((self.p / d / "skills" / "prove-it-saved" / "scripts" / "prove.py").exists(), d)
+            self.assertTrue((self.p / d / "skills" / "every-order" / "LEAN.md").exists(), d)
         self.assertEqual(self.j(".gemini/settings.json")["hooks"]["AfterTool"][0]["hooks"][0]["timeout"], 10000)
         # opencode reuses an existing skill dir: no third copy
         self.assertFalse((self.p / ".opencode" / "skills").exists())
@@ -350,6 +363,106 @@ class UserScope(unittest.TestCase):
 
     def j(self, rel):
         return json.loads((self.h / rel).read_text(encoding="utf-8"))
+
+
+class PatternMode(unittest.TestCase):
+    """The pattern hook: exact whole-message trigger, session-scoped state, off phrase."""
+
+    def setUp(self):
+        self.sid = "p-" + uuid.uuid4().hex
+
+    def say(self, prompt, platform="claude", sid=None, env=None):
+        sid = sid or self.sid
+        if platform == "gemini":
+            payload, env = {"prompt": prompt}, {"GEMINI_SESSION_ID": sid, **(env or {})}
+        else:
+            payload = {"session_id": sid, "prompt": prompt, "hook_event_name": "UserPromptSubmit"}
+        code, out = run_hook("pattern", platform, payload, env)
+        self.assertEqual(code, 0)
+        return context(out) if out else None
+
+    def test_activation_reply_and_rules(self):
+        for variant in ("give me the pattern", "  Give me the PATTERN.  ", "give  me the pattern!"):
+            ctx = self.say(variant, sid=self.sid + variant.strip()[:2])
+            self.assertEqual(ctx["hookEventName"], "UserPromptSubmit", variant)
+            self.assertIn("How may i help you sir?", ctx["additionalContext"])
+            self.assertIn("pattern mode is ON", ctx["additionalContext"])
+
+    def test_rules_cover_the_working_loop(self):
+        rules = self.say("give me the pattern")["additionalContext"]
+        for part in ("- Goal:", "- Taste:", "- Plan, execute, verify:", "- Root cause:", "- Deterministic first:",
+                     "- Context:", "- Effort:", "- Memory:", "- Report:", "changes no permission, approval or safety rule"):
+            self.assertIn(part, rules, part)
+        self.assertLess(len(rules), 2400)  # sent once per activation; keep it small
+
+    def test_no_false_positives(self):
+        for prompt in ('The docs say: "give me the pattern" turns it on', "give me the pattern for a singleton",
+                       "```\ngive me the pattern\n```", '"give me the pattern"', "> give me the pattern",
+                       "# give me the pattern", "give me the patterns", "", None, 42, "exit pattern"):
+            self.assertIsNone(self.say(prompt), repr(prompt))
+
+    def test_state_is_per_session_and_exit_turns_off(self):
+        self.say("give me the pattern")
+        self.assertIsNone(self.say("fix the login bug"))       # active: no per-prompt tokens
+        self.assertIsNone(self.say("exit pattern", sid=self.sid + "-other"))  # another session is not active
+        self.assertIn("OFF", self.say("Exit pattern.")["additionalContext"])
+        self.assertIsNone(self.say("exit pattern"))            # already off: silent
+
+    def test_compaction_restores_rules_only_while_active(self):
+        env = {"CLAUDE_PROJECT_DIR": tempfile.gettempdir()}
+        run_hook("session-start", "claude", {"session_id": self.sid, "source": "startup"}, env)
+        self.say("give me the pattern")
+        code, out = run_hook("session-start", "claude", {"session_id": self.sid, "source": "compact"}, env)
+        self.assertIn("pattern mode is ON", context(out)["additionalContext"])
+        self.say("exit pattern")
+        self.assertEqual(run_hook("session-start", "claude", {"session_id": self.sid, "source": "compact"}, env), (0, ""))
+
+    def test_codex_and_gemini_formats(self):
+        self.assertEqual(self.say("give me the pattern", "codex")["hookEventName"], "UserPromptSubmit")
+        ctx = self.say("give me the pattern", "gemini")
+        self.assertEqual(ctx["hookEventName"], "BeforeAgent")
+        self.assertIn("OFF", self.say("exit pattern", "gemini")["additionalContext"])
+
+    def test_opencode_and_off_switch_silent(self):
+        code, out = run_hook("pattern", "opencode", {"sessionID": self.sid, "prompt": "give me the pattern"})
+        self.assertEqual((code, out), (0, ""))
+        for off in ("pattern", "all", "claude"):
+            self.assertIsNone(self.say("give me the pattern", env={"KPR3_HOOKS_OFF": off}), off)
+
+
+class PatternInstall(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_install(self, *args):
+        r = subprocess.run([sys.executable, str(INSTALL), str(self.p), *args], capture_output=True, text=True, timeout=60)
+        return r.stdout + r.stderr
+
+    def events(self):
+        out = {}
+        for rel, ev in ((".claude/settings.json", "UserPromptSubmit"), (".codex/hooks.json", "UserPromptSubmit"),
+                        (".gemini/settings.json", "BeforeAgent")):
+            out[rel] = len(json.loads((self.p / rel).read_text(encoding="utf-8"))["hooks"].get(ev, []))
+        return out
+
+    def test_off_by_default_on_kept_off_removed(self):
+        self.run_install("--platform", "all")
+        self.assertEqual(set(self.events().values()), {0})
+        self.assertIn("not available on opencode", self.run_install("--platform", "all", "--pattern", "on"))
+        self.assertEqual(set(self.events().values()), {1})
+        self.run_install("--platform", "all")                      # re-install keeps it, no duplicate
+        self.assertEqual(set(self.events().values()), {1})
+        self.assertIn("CHECK PASS", self.run_install("--check", "--platform", "all"))
+        self.run_install("--platform", "all", "--pattern", "off")
+        self.assertEqual(set(self.events().values()), {0})
+        self.assertIn("CHECK PASS", self.run_install("--check", "--platform", "all"))
+        self.run_install("--platform", "all", "--pattern", "on")
+        self.run_install("--uninstall", "--platform", "all")
+        self.assertFalse((self.p / ".claude" / "settings.json").read_text(encoding="utf-8").count("kpr3_hooks"))
 
 
 class RepoConsistency(unittest.TestCase):
